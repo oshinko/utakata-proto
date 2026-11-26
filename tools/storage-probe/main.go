@@ -165,6 +165,10 @@ func checkObjects(ctx context.Context, client *s3.Client, bucket, prefix string)
 		return errors.Join(conditionalErr, fmt.Errorf("list immediately after batch delete: %w", err))
 	}
 	fmt.Println("PASS DeleteObjects, immediate listing")
+	if err := deleteBatch(ctx, client, bucket, second, third); err != nil {
+		return errors.Join(conditionalErr, fmt.Errorf("repeat batch deletion for absent keys: %w", err))
+	}
+	fmt.Println("PASS repeated DeleteObjects for absent keys")
 	return conditionalErr
 }
 
