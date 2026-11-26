@@ -1,0 +1,6 @@
+# Go build and test outputs
+*.exe
+*.exe~
+*.test
+coverage.out
+/tools/storage-probe/storage-probe
