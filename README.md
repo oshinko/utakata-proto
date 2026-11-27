@@ -49,6 +49,30 @@ sudo systemctl enable --now utakata.service
 
 サービス仕様と実行環境の条件は [SPEC.md](SPEC.md) を参照してください。
 
+## GitHub Releases で配布する
+
+リリースするコミットに `v` で始まるタグを付け、GitHub に push します。
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+GitHub Actions の **Release** が成功したら、GitHub の **Releases** で下書きを開きます。自動生成されたリリースノート、Linux amd64・arm64 のアーカイブ、`SHA256SUMS` を確認し、**Publish release** を押して公開します。
+
+### コンテナイメージを使う
+
+Release を手動で公開すると、**Publish container image** が Linux amd64・arm64 のイメージを GitHub Container Registry に配布します。たとえば Release タグ `v0.1.0` には、イメージタグ `0.1.0` と、GitHub Actions の実行番号・短縮コミット SHA を含むタグ（例 `0.1.0-gh42.gabc1234`）を付けます。完全なコミット SHA はイメージの OCI ラベルで確認できます。
+
+初回は GitHub の **Packages** で公開範囲を設定し、ログインなしの取得を許可する場合は **Public** を選びます。
+
+```sh
+docker run -d --name utakata \
+  -p 127.0.0.1:8080:8080 -v utakata_data:/data \
+  -e UPLOAD_TIMEOUT=15m -e GC_GRACE_PERIOD=2h \
+  ghcr.io/oshinko/utakata:0.1.0
+```
+
 ## ライセンス
 
 [MIT License](LICENSE)

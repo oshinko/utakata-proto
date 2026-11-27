@@ -1,0 +1,88 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Test and build Linux binaries
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Test
+        run: go test ./...
+
+      - name: Build release archives
+        shell: bash
+        run: |
+          mkdir -p dist
+          go_license="$(go env GOROOT)/LICENSE"
+          for arch in amd64 arm64; do
+            name="utakata_${GITHUB_REF_NAME}_linux_${arch}"
+            staging="build/$name"
+            mkdir -p "$staging"
+            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -o "$staging/utakata" .
+            cp LICENSE "$staging/LICENSE"
+            cp "$go_license" "$staging/LICENSE-Go"
+            tar -czf "dist/$name.tar.gz" -C "$staging" utakata LICENSE LICENSE-Go
+          done
+          (cd dist && sha256sum -- *.tar.gz > SHA256SUMS)
+
+      - name: Upload release archives
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-archives
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+
+  release:
+    name: Attach assets to a draft release
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-archives
+          path: dist/
+
+      - name: Create or update the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          (cd dist && sha256sum --check SHA256SUMS)
+          if is_draft="$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)"; then
+            if [[ "$is_draft" != true ]]; then
+              echo "A published release already exists for $GITHUB_REF_NAME." >&2
+              exit 1
+            fi
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes
+          fi
+          gh release upload "$GITHUB_REF_NAME" --clobber \
+            "dist/utakata_${GITHUB_REF_NAME}_linux_amd64.tar.gz" \
+            "dist/utakata_${GITHUB_REF_NAME}_linux_arm64.tar.gz" \
+            dist/SHA256SUMS
