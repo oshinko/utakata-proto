@@ -2,9 +2,21 @@
 
 Utakata（泡沫）は、アカウント登録なしで1ファイルを期限付きの URL で共有できるセルフホスト型サービスです。
 
-共有データは、ファイルシステム上の `STORAGE_ROOT` に保存します。永続ストレージの選択とマウントは運用環境側で行います。
+## 設計原則
 
-## Docker Compose で起動する
+| 原則 | 方針 |
+|---|---|
+| Accountless | アカウント登録やログインは不要。共有 URL を知っている人が閲覧・ダウンロードできるため、URL は秘密情報として扱います。 |
+| Database-less | ファイルとメタデータをファイルシステムに保存し、独立したデータベースなしで動作します。 |
+| Ephemeral | すべての共有に有効期限があり、期限に達した時点で新規アクセスを止めます。 |
+| Hard Delete | 期限切れや手動削除の対象は保存先から物理削除します。削除した共有は Utakata から復元できません。 |
+| Single Binary | Web UI を含むアプリケーション全体を単一の実行ファイルとして配布できます。 |
+
+機能の拡充より設計原則の維持を優先します。技術設計では Go の標準ライブラリを優先し、外部依存を必要最小限に抑えます。
+
+## 起動
+
+### Docker Compose で起動する
 
 リポジトリのルートで実行し、ブラウザーで `http://127.0.0.1:8080` を開きます。
 
@@ -14,9 +26,9 @@ docker compose up --build -d
 
 共有データは、コンテナの `/data` にマウントされる Docker の名前付きボリュームに保存されます。`docker compose down` で停止したあとも、次回の起動で同じデータを利用できます。
 
-公開ポートは `UTAKATA_PORT` で変更できます。この Compose 設定では、アップロードの最大時間は15分、掃除の猶予時間は2時間です。`UPLOAD_TIMEOUT` と `GC_GRACE_PERIOD` で上書きできます。
+公開ポートは `UTAKATA_PORT` で変更できます。コンテナの設定は [環境変数](#環境変数) を参照してください。
 
-## Go で直接起動する
+### Go で直接起動する
 
 Go 1.25 以上が必要です。リポジトリのルートで以下を実行してください。
 
@@ -27,13 +39,9 @@ export GC_GRACE_PERIOD='2h'
 go run .
 ```
 
-ブラウザーで `http://127.0.0.1:8080` を開きます。ファイルと有効期限の日時を指定すると、`/{token}` 形式の共有 URL が発行されます。有効期限はブラウザーのタイムゾーンで入力します。削除パスワードを設定する場合は4文字以上を指定してください。
+ブラウザーで `http://127.0.0.1:8080` を開き、ファイルと有効期限を指定して共有 URL を作成します。
 
-- 保存先は既定で、起動時のカレントディレクトリ直下の `data/` です。`STORAGE_ROOT` で読み書き可能な保存先に変更できます。`BASE_URL` には、利用者に表示する公開 URL のオリジンを設定できます。
-- `UPLOAD_TIMEOUT` と `GC_GRACE_PERIOD` は起動時に指定します。上記はローカルで試すための例です。`GC_GRACE_PERIOD` は `UPLOAD_TIMEOUT` より十分長く設定してください。
-- `MAX_FILE_SIZE` と `MAX_REQUEST_SIZE` はバイト単位です。この実装の暫定値はそれぞれ 32 MiB と 33 MiB です。フォームの有効期限の初期値と公開時点からの上限は `DEFAULT_TTL` と `MAX_TTL`、掃除周期は `GC_INTERVAL` で変更できます。
-
-## systemd で起動する
+### systemd で起動する
 
 Linux ホストで実行するための [systemd ユニット例](deploy/utakata.service) です。リポジトリのルートでビルドし、バイナリとユニットを配置します。
 
@@ -47,11 +55,38 @@ sudo systemctl enable --now utakata.service
 
 この例では `http://127.0.0.1:8080` で待ち受けます。systemd が実行ユーザーと保存先の `/var/lib/utakata` を用意します。環境変数を変更する場合は、`sudo systemctl edit utakata.service` で `[Service]` の設定を上書きし、サービスを再起動します。
 
-サービス仕様と実行環境の条件は [SPEC.md](SPEC.md) を参照してください。
+## 運用
+
+共有データは、Utakata から読み書きできるファイルシステム上の `STORAGE_ROOT` に保存します。永続ストレージの選択とマウントは運用環境で行い、保存先を Web から直接公開しないでください。Utakata は HTTP で待ち受けます。HTTPS で公開する場合はリバースプロキシで TLS を終端し、`BASE_URL` に公開先のオリジンを指定します。
+
+ダウンロードは添付ファイルとして配信します。共有 URL の漏えいを防ぐため、アクセス時に参照元 URL の送信を抑え、Utakata 本体のログに Token や削除パスワードを記録しません。リバースプロキシを使う場合は、アクセスログの設定によって Token を含むリクエストパスが記録されることがあります。匿名利用による負荷を抑えるため、アップロードの頻度と同時実行数、削除の試行回数に上限を設けます。
+
+### 環境変数
+
+サーバーは起動時に設定を読み込みます。表の既定値は、Utakata を直接起動して変数を指定しなかった場合の値です。
+
+| 環境変数 | 既定値 | 用途 |
+|---|---|---|
+| `LISTEN_ADDR` | `:8080` | HTTP の待受アドレス。ローカル接続に限定する例は `127.0.0.1:8080`。 |
+| `BASE_URL` | 未指定 | 共有 URL の HTTP(S) オリジン（例 `https://share.example.com`）。未指定時は、受信したリクエストの `Host` と TLS の有無で決まります。 |
+| `STORAGE_ROOT` | `data` | 保存先。相対パスは起動時のカレントディレクトリが基準。 |
+| `STORAGE_TYPE` | `filesystem` | 保存方式。指定できる値は `filesystem`。 |
+| `MAX_FILE_SIZE` | `33554432`（32 MiB） | ファイルのサイズ上限（バイト）。 |
+| `MAX_REQUEST_SIZE` | `34603008`（33 MiB） | アップロードの HTTP リクエスト本文全体のサイズ上限（バイト）。 |
+| `DEFAULT_TTL` | `24h` | アップロード画面を開いてから、入力欄の初期有効期限までの期間。 |
+| `MAX_TTL` | `168h` | 共有の作成日時から有効期限までの最大期間。 |
+| `UPLOAD_TIMEOUT` | **指定必須** | アップロードの最大時間。 |
+| `GC_GRACE_PERIOD` | **指定必須** | 未公開・削除途中のデータを回収するまでの猶予時間。 |
+| `GC_INTERVAL` | `1h` | 掃除の周期。 |
+| `LOG_LEVEL` | `info` | ログレベル。`debug`、`info`、`warn`、`error` を指定できます。 |
+
+サイズはバイト単位の正の整数、時間は `15m` や `2h` のような正の期間で指定します。`MAX_REQUEST_SIZE` は `MAX_FILE_SIZE` より大きくし、`DEFAULT_TTL` は `MAX_TTL` 以下にします。`GC_GRACE_PERIOD` は `UPLOAD_TIMEOUT` より十分長く設定してください。
+
+Compose と systemd の例では `UPLOAD_TIMEOUT=15m` と `GC_GRACE_PERIOD=2h` を使います。Compose は `UPLOAD_TIMEOUT`、`GC_GRACE_PERIOD`、`BASE_URL` をホスト環境から渡します。ほかの設定を渡すには [compose.yaml](compose.yaml) の `environment` に追加します。
 
 ## GitHub Releases で配布する
 
-リリースするバージョンを先頭の `v` を付けずに `<version>` に指定します。配布するコミットにタグを付けて GitHub に push します。
+リリースタグには `vX.Y.Z` 形式を使います。プレリリースでは `vX.Y.Z-rc.1` のようなサフィックス付きの形式も使えます。先頭の `v` を除いたバージョンを `<version>` に指定し、配布するコミットにタグを付けて GitHub に push します。
 
 ```sh
 version='<version>'
