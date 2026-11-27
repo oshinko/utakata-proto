@@ -1,11 +1,11 @@
 # Utakata
 
-Utakata（泡沫）は、アカウント登録なしで1ファイルを期限付きの URL で共有できるセルフホスト型サービスです。
+Utakata（泡沫）は、アカウント登録不要で、一時的なファイル共有が可能なセルフホスト型サービスです。
 
 ## 設計原則
 
 | 原則 | 方針 |
-|---|---|
+| --- | --- |
 | Accountless | アカウント登録やログインは不要。共有 URL を知っている人が閲覧・ダウンロードできるため、URL は秘密情報として扱います。 |
 | Database-less | ファイルとメタデータをファイルシステムに保存し、独立したデータベースなしで動作します。 |
 | Ephemeral | すべての共有に有効期限があり、期限に達した時点で新規アクセスを止めます。 |
@@ -64,7 +64,7 @@ sudo systemctl enable --now utakata.service
 サーバーは起動時に設定を読み込みます。表の既定値は、Utakata を直接起動して変数を指定しなかった場合の値です。
 
 | 環境変数 | 既定値 | 用途 |
-|---|---|---|
+| --- | --- | --- |
 | `LISTEN_ADDR` | `:8080` | HTTP の待受アドレス。ローカル接続に限定する例は `127.0.0.1:8080`。 |
 | `BASE_URL` | 未指定 | 共有 URL の HTTP(S) オリジン（例 `https://share.example.com`）。未指定時は、受信したリクエストの `Host` と TLS の有無で決まります。 |
 | `STORAGE_ROOT` | `data` | 保存先。相対パスは起動時のカレントディレクトリが基準。 |
@@ -96,7 +96,7 @@ git push origin "v$version"
 GitHub Actions の **Release** が成功したら、GitHub の **Releases** で下書きを開きます。自動生成されたリリースノートと添付ファイル（実行ファイル、`LICENSE`、`SHA256SUMS`）を確認し、**Publish release** を押して公開します。配布用の `LICENSE` には Utakata と Go のライセンスを収録しています。
 
 | OS | アーキテクチャ | ファイル名 |
-|---|---|---|
+| -- | --- | --- |
 | Linux | `amd64`、`arm64`、`386` | `utakata-linux-{arch}` |
 | Windows | `amd64`、`arm64`、`386` | `utakata-windows-{arch}.exe` |
 | macOS | `amd64`、`arm64` | `utakata-darwin-{arch}` |
