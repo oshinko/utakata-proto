@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
@@ -185,6 +186,109 @@ func TestOversizedUnpublishedUploadIsCollectedAfterGrace(t *testing.T) {
 	}
 	if _, err := app.store.root.Stat(content); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("unpublished content remains beyond grace: %v", err)
+	}
+}
+
+func TestPartialMetadataStaysUnpublishedAndIsCollectedAfterGrace(t *testing.T) {
+	app := testApp(t)
+	const token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	key, _ := decodeToken(token)
+	if _, err := app.store.saveContent(key, strings.NewReader("payload"), 7); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	meta := metadata{
+		SchemaVersion: 1, CreatedAt: now, ExpiresAt: now.Add(4 * app.cfg.grace),
+		Filename: "example.txt", ContentType: "text/plain", Size: 7,
+	}
+	data, err := json.Marshal(meta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Simulate interruption after every field was written but before the closing brace.
+	if err := app.store.root.WriteFile(string(key)+metadataName, data[:len(data)-1], 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	handler := app.routes()
+	for _, path := range []string{"/" + token, "/" + token + "/download"} {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		if response.Code != http.StatusNotFound {
+			t.Fatalf("partial metadata response = %d, want 404", response.Code)
+		}
+	}
+	if failures := app.store.sweep(t.Context(), now, app.cfg.grace); failures != 0 {
+		t.Fatalf("early sweep errors = %d", failures)
+	}
+	for _, name := range []string{metadataName, contentName} {
+		if _, err := app.store.root.Stat(string(key) + name); err != nil {
+			t.Fatalf("sweep removed %s before grace: %v", name, err)
+		}
+	}
+	if failures := app.store.sweep(t.Context(), now.Add(2*app.cfg.grace), app.cfg.grace); failures != 0 {
+		t.Fatalf("late sweep errors = %d", failures)
+	}
+	if _, err := app.store.root.Stat(string(key)); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("partial share was not collected: %v", err)
+	}
+}
+
+func TestSweepRetainsMetadataSavedWithoutIssuingURL(t *testing.T) {
+	app := testApp(t)
+	key, _ := decodeToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+	if _, err := app.store.saveContent(key, strings.NewReader("payload"), 7); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	meta := metadata{
+		SchemaVersion: 1, CreatedAt: now, ExpiresAt: now.Add(4 * app.cfg.grace),
+		Filename: "example.txt", ContentType: "text/plain", Size: 7,
+	}
+	if err := app.store.publish(t.Context(), key, meta); err != nil {
+		t.Fatal(err)
+	}
+	if failures := app.store.sweep(t.Context(), now.Add(2*app.cfg.grace), app.cfg.grace); failures != 0 {
+		t.Fatalf("sweep errors = %d", failures)
+	}
+	for _, name := range []string{metadataName, contentName} {
+		if _, err := app.store.root.Stat(string(key) + name); err != nil {
+			t.Fatalf("sweep removed %s before expiration: %v", name, err)
+		}
+	}
+	if failures := app.store.sweep(t.Context(), meta.ExpiresAt, app.cfg.grace); failures != 0 {
+		t.Fatalf("expired sweep errors = %d", failures)
+	}
+	if _, err := app.store.root.Stat(string(key)); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("expired share was not collected: %v", err)
+	}
+}
+
+func TestSweepDefersMetadataReadErrors(t *testing.T) {
+	app := testApp(t)
+	key, _ := decodeToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+	if _, err := app.store.saveContent(key, strings.NewReader("payload"), 7); err != nil {
+		t.Fatal(err)
+	}
+	// Reading a directory as a file fails before JSON validation.
+	if err := app.store.root.Mkdir(string(key)+metadataName, 0700); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Add(2 * app.cfg.grace)
+	if failures := app.store.sweep(t.Context(), now, app.cfg.grace); failures != 1 {
+		t.Fatalf("sweep errors = %d, want a deferred read error", failures)
+	}
+	if _, err := app.store.root.Stat(string(key) + contentName); err != nil {
+		t.Fatalf("sweep removed content before confirming metadata: %v", err)
+	}
+	if err := app.store.root.Remove(string(key) + metadataName); err != nil {
+		t.Fatal(err)
+	}
+	if failures := app.store.sweep(t.Context(), now, app.cfg.grace); failures != 0 {
+		t.Fatalf("retry sweep errors = %d", failures)
+	}
+	if _, err := app.store.root.Stat(string(key)); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("orphaned share was not collected after retry: %v", err)
 	}
 }
 

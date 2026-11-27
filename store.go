@@ -22,7 +22,6 @@ import (
 
 const (
 	metadataName     = "/metadata.json"
-	pendingMetadata  = "/metadata.json.tmp"
 	contentName      = "/content"
 	maxMetadataBytes = 4096
 	maxPasswordBytes = 256
@@ -124,16 +123,15 @@ func (s store) publish(ctx context.Context, key shareKey, meta metadata) error {
 	if err != nil {
 		return err
 	}
-	pending := string(key) + pendingMetadata
-	f, err := s.root.OpenFile(pending, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	f, err := s.root.OpenFile(string(key)+metadataName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return err
 	}
 	_, writeErr := f.Write(data)
-	if err := errors.Join(writeErr, f.Close(), ctx.Err()); err != nil {
-		return err
-	}
-	return s.root.Rename(pending, string(key)+metadataName)
+	return errors.Join(writeErr, f.Close(), ctx.Err())
 }
 
 func (s store) readMetadata(key shareKey) (metadata, error) {
@@ -239,7 +237,7 @@ func (s store) sweepShare(key shareKey, now time.Time, grace time.Duration) erro
 		return err
 	}
 
-	candidates := []string{string(key) + metadataName, string(key) + pendingMetadata, string(key) + contentName}
+	candidates := []string{string(key) + metadataName, string(key) + contentName}
 	var newest time.Time
 	for _, path := range candidates {
 		info, err := s.root.Lstat(path)

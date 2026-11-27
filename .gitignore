@@ -3,6 +3,5 @@
 *.exe~
 *.test
 coverage.out
-/tools/storage-probe/storage-probe
 /utakata
 /data/

@@ -8,7 +8,6 @@ FROM alpine:3.24
 
 RUN mkdir -m 0700 /data && chown 10001:10001 /data
 COPY --from=build /out/utakata /usr/local/bin/utakata
-COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /usr/local/go/LICENSE /usr/share/licenses/go/LICENSE
 COPY --from=build /src/LICENSE /usr/share/licenses/utakata/LICENSE
 
