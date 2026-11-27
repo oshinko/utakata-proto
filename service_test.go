@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -14,21 +15,26 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
 
 func testApp(t *testing.T) *application {
 	t.Helper()
+	return testAppWithSettings(t, settings{
+		maxFile: 1024, maxRequest: 4096, maxConcurrentUploads: 4,
+		defaultTTL: time.Hour, maxTTL: 24 * time.Hour, uploadTimeout: time.Minute, grace: time.Hour,
+	})
+}
+
+func testAppWithSettings(t *testing.T, cfg settings) *application {
+	t.Helper()
 	root, err := os.OpenRoot(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { root.Close() })
-	cfg := settings{
-		maxFile: 1024, maxRequest: 4096,
-		defaultTTL: time.Hour, maxTTL: 24 * time.Hour, uploadTimeout: time.Minute, grace: time.Hour,
-	}
 	return newApplication(cfg, store{root: root}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 }
 
@@ -55,6 +61,134 @@ func uploadRequest(t *testing.T, filename, content, password string, expiry time
 	request := httptest.NewRequest(http.MethodPost, "/shares", &body)
 	request.Header.Set("Content-Type", form.FormDataContentType())
 	return request
+}
+
+func TestUploadSettings(t *testing.T) {
+	for _, key := range []string{"MAX_CONCURRENT_UPLOADS", "UPLOAD_TIMEOUT", "GC_GRACE_PERIOD"} {
+		t.Setenv(key, "")
+		if err := os.Unsetenv(key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg, err := readSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.maxConcurrentUploads != 4 || cfg.uploadTimeout != 15*time.Minute || cfg.grace != 2*time.Hour {
+		t.Fatalf("defaults = %d, %v, %v", cfg.maxConcurrentUploads, cfg.uploadTimeout, cfg.grace)
+	}
+
+	t.Setenv("MAX_CONCURRENT_UPLOADS", "2")
+	t.Setenv("UPLOAD_TIMEOUT", "30m")
+	t.Setenv("GC_GRACE_PERIOD", "3h")
+	cfg, err = readSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.maxConcurrentUploads != 2 || cfg.uploadTimeout != 30*time.Minute || cfg.grace != 3*time.Hour {
+		t.Fatalf("overrides = %d, %v, %v", cfg.maxConcurrentUploads, cfg.uploadTimeout, cfg.grace)
+	}
+
+	for _, tc := range []struct {
+		name, key, value, message string
+	}{
+		{"zero concurrency", "MAX_CONCURRENT_UPLOADS", "0", "MAX_CONCURRENT_UPLOADS must be a positive integer"},
+		{"negative concurrency", "MAX_CONCURRENT_UPLOADS", "-1", "MAX_CONCURRENT_UPLOADS must be a positive integer"},
+		{"fractional concurrency", "MAX_CONCURRENT_UPLOADS", "1.5", "MAX_CONCURRENT_UPLOADS must be a positive integer"},
+		{"overflowing concurrency", "MAX_CONCURRENT_UPLOADS", "9223372036854775808", "MAX_CONCURRENT_UPLOADS must be a positive integer"},
+		{"invalid timeout", "UPLOAD_TIMEOUT", "30", "UPLOAD_TIMEOUT must be a positive duration"},
+		{"invalid grace", "GC_GRACE_PERIOD", "-1h", "GC_GRACE_PERIOD must be a positive duration"},
+		{"equal durations", "GC_GRACE_PERIOD", "30m", "GC_GRACE_PERIOD must exceed UPLOAD_TIMEOUT"},
+		{"short grace", "GC_GRACE_PERIOD", "29m", "GC_GRACE_PERIOD must exceed UPLOAD_TIMEOUT"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(tc.key, tc.value)
+			if _, err := readSettings(); err == nil || !strings.Contains(err.Error(), tc.message) {
+				t.Fatalf("readSettings() error = %v, want %q", err, tc.message)
+			}
+		})
+	}
+}
+
+type pausedUploadResponse struct {
+	*httptest.ResponseRecorder
+	started chan<- struct{}
+	resume  <-chan struct{}
+}
+
+func (r pausedUploadResponse) SetReadDeadline(time.Time) error {
+	r.started <- struct{}{}
+	<-r.resume
+	return nil
+}
+
+func TestConcurrentUploadsRejectExcessRequests(t *testing.T) {
+	t.Setenv("MAX_CONCURRENT_UPLOADS", "2")
+	cfg, err := readSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := testAppWithSettings(t, cfg).routes()
+	expiry := time.Now().Add(time.Hour)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	started := make(chan struct{}, 2)
+	resume := make(chan struct{})
+	release := sync.OnceFunc(func() { close(resume) })
+	var workers sync.WaitGroup
+	defer workers.Wait()
+	defer release()
+
+	completed := make(chan int, 2)
+	for range 2 {
+		request := uploadRequest(t, "file.txt", "content", "", expiry)
+		response := pausedUploadResponse{httptest.NewRecorder(), started, resume}
+		workers.Go(func() {
+			handler.ServeHTTP(response, request)
+			completed <- response.Code
+		})
+	}
+	for range 2 {
+		select {
+		case <-started:
+		case <-ctx.Done():
+			t.Fatal("two uploads were not admitted")
+		}
+	}
+
+	excess := make(chan int, 1)
+	request := uploadRequest(t, "file.txt", "content", "", expiry)
+	workers.Go(func() {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		excess <- response.Code
+	})
+	select {
+	case status := <-excess:
+		if status != http.StatusTooManyRequests {
+			t.Fatalf("excess upload = %d, want 429", status)
+		}
+	case <-ctx.Done():
+		t.Fatal("excess upload did not return while both slots were held")
+	}
+
+	release()
+	for range 2 {
+		select {
+		case status := <-completed:
+			if status != http.StatusSeeOther {
+				t.Fatalf("admitted upload = %d, want 303", status)
+			}
+		case <-ctx.Done():
+			t.Fatal("admitted uploads did not finish")
+		}
+	}
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, uploadRequest(t, "file.txt", "content", "", expiry))
+	if response.Code != http.StatusSeeOther {
+		t.Fatalf("upload after a slot was freed = %d, want 303", response.Code)
+	}
 }
 
 func TestShareLifecycleThroughHTTP(t *testing.T) {

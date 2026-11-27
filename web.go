@@ -42,7 +42,7 @@ type application struct {
 }
 
 func newApplication(cfg settings, storage store, logger *slog.Logger) *application {
-	return &application{cfg: cfg, store: storage, log: logger, uploadSlots: make(chan struct{}, 4)}
+	return &application{cfg: cfg, store: storage, log: logger, uploadSlots: make(chan struct{}, cfg.maxConcurrentUploads)}
 }
 
 type rateLimit struct {

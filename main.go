@@ -23,6 +23,7 @@ type settings struct {
 	addr, root           string
 	baseURL              *url.URL
 	maxFile, maxRequest  int64
+	maxConcurrentUploads int
 	defaultTTL, maxTTL   time.Duration
 	uploadTimeout, grace time.Duration
 	gcInterval           time.Duration
@@ -59,6 +60,11 @@ func readSettings() (settings, error) {
 		}
 		*entry.value = value
 	}
+	concurrentUploads, err := strconv.Atoi(envDefault("MAX_CONCURRENT_UPLOADS", "4"))
+	if err != nil || concurrentUploads <= 0 {
+		return cfg, errors.New("MAX_CONCURRENT_UPLOADS must be a positive integer")
+	}
+	cfg.maxConcurrentUploads = concurrentUploads
 	for _, entry := range []struct {
 		key, fallback string
 		value         *time.Duration
@@ -66,8 +72,8 @@ func readSettings() (settings, error) {
 		{"DEFAULT_TTL", "24h", &cfg.defaultTTL},
 		{"MAX_TTL", "168h", &cfg.maxTTL},
 		{"GC_INTERVAL", "1h", &cfg.gcInterval},
-		{"UPLOAD_TIMEOUT", "", &cfg.uploadTimeout},
-		{"GC_GRACE_PERIOD", "", &cfg.grace},
+		{"UPLOAD_TIMEOUT", "15m", &cfg.uploadTimeout},
+		{"GC_GRACE_PERIOD", "2h", &cfg.grace},
 	} {
 		value, err := time.ParseDuration(envDefault(entry.key, entry.fallback))
 		if err != nil || value <= 0 {

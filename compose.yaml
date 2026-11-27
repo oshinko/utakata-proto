@@ -6,8 +6,9 @@ services:
     ports:
       - "127.0.0.1:${UTAKATA_PORT:-8080}:8080"
     environment:
-      UPLOAD_TIMEOUT: "${UPLOAD_TIMEOUT:-15m}"
-      GC_GRACE_PERIOD: "${GC_GRACE_PERIOD:-2h}"
+      MAX_CONCURRENT_UPLOADS:
+      UPLOAD_TIMEOUT:
+      GC_GRACE_PERIOD:
       BASE_URL: "${BASE_URL:-}"
     volumes:
       - data:/data

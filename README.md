@@ -34,8 +34,6 @@ Go 1.25 以上が必要です。リポジトリのルートで以下を実行し
 
 ```sh
 export LISTEN_ADDR='127.0.0.1:8080'
-export UPLOAD_TIMEOUT='15m'
-export GC_GRACE_PERIOD='2h'
 go run .
 ```
 
@@ -75,14 +73,15 @@ sudo systemctl enable --now utakata.service
 | `MAX_REQUEST_SIZE` | `34603008`（33 MiB） | アップロードの HTTP リクエスト本文全体のサイズ上限（バイト）。 |
 | `DEFAULT_TTL` | `24h` | アップロード画面を開いてから、入力欄の初期有効期限までの期間。 |
 | `MAX_TTL` | `168h` | 共有の作成日時から有効期限までの最大期間。 |
-| `UPLOAD_TIMEOUT` | **指定必須** | アップロードの最大時間。 |
-| `GC_GRACE_PERIOD` | **指定必須** | 未公開・削除途中のデータを回収するまでの猶予時間。 |
+| `MAX_CONCURRENT_UPLOADS` | `4` | プロセス全体で同時に処理するアップロード数の上限（正の整数）。枠が埋まると、待機せず `429 Too Many Requests` を返します。 |
+| `UPLOAD_TIMEOUT` | `15m` | Utakata がアップロードを受け付けてから、ファイルを受信・保存し、共有を作成するまでの制限時間。データを受信しても期限は延長されません。 |
+| `GC_GRACE_PERIOD` | `2h` | 未公開・削除途中のデータを回収するまでの猶予時間。 |
 | `GC_INTERVAL` | `1h` | 掃除の周期。 |
 | `LOG_LEVEL` | `info` | ログレベル。`debug`、`info`、`warn`、`error` を指定できます。 |
 
-サイズはバイト単位の正の整数、時間は `15m` や `2h` のような正の期間で指定します。`MAX_REQUEST_SIZE` は `MAX_FILE_SIZE` より大きくし、`DEFAULT_TTL` は `MAX_TTL` 以下にします。`GC_GRACE_PERIOD` は `UPLOAD_TIMEOUT` より十分長く設定してください。
+サイズはバイト単位の正の整数、時間は `15m` や `2h` のような正の期間で指定します。`MAX_REQUEST_SIZE` は `MAX_FILE_SIZE` より大きくし、`DEFAULT_TTL` は `MAX_TTL` 以下にします。`GC_GRACE_PERIOD` は `UPLOAD_TIMEOUT` より長い値が必要です。
 
-Compose と systemd の例では `UPLOAD_TIMEOUT=15m` と `GC_GRACE_PERIOD=2h` を使います。Compose は `UPLOAD_TIMEOUT`、`GC_GRACE_PERIOD`、`BASE_URL` をホスト環境から渡します。ほかの設定を渡すには [compose.yaml](compose.yaml) の `environment` に追加します。
+起動例ではアップロードと掃除の既定値を使います。Compose では `MAX_CONCURRENT_UPLOADS`、`UPLOAD_TIMEOUT`、`GC_GRACE_PERIOD`、`BASE_URL` をホスト側で指定できます。ほかの設定を渡すには [compose.yaml](compose.yaml) の `environment` に追加します。
 
 ## GitHub Releases で配布する
 
@@ -118,7 +117,6 @@ Release を手動で公開すると、**Publish container image** が Linux amd6
 version='<version>'
 docker run -d --name utakata \
   -p 127.0.0.1:8080:8080 -v utakata_data:/data \
-  -e UPLOAD_TIMEOUT=15m -e GC_GRACE_PERIOD=2h \
   ghcr.io/oshinko/utakata:"$version"
 ```
 
