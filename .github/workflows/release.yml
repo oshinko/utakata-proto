@@ -30,26 +30,24 @@ jobs:
       - name: Test
         run: go test ./...
 
-      - name: Build release archives
+      - name: Build release binaries
         shell: bash
         run: |
           mkdir -p dist
-          go_license="$(go env GOROOT)/LICENSE"
           for arch in amd64 arm64; do
-            name="utakata_${GITHUB_REF_NAME}_linux_${arch}"
-            staging="build/$name"
-            mkdir -p "$staging"
-            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -o "$staging/utakata" .
-            cp LICENSE "$staging/LICENSE"
-            cp "$go_license" "$staging/LICENSE-Go"
-            tar -czf "dist/$name.tar.gz" -C "$staging" utakata LICENSE LICENSE-Go
+            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -o "dist/utakata-linux-${arch}" .
           done
-          (cd dist && sha256sum -- *.tar.gz > SHA256SUMS)
+          {
+            cat LICENSE
+            printf '\n---\n\nGo runtime and standard library\n\n'
+            cat "$(go env GOROOT)/LICENSE"
+          } > dist/LICENSE
+          (cd dist && sha256sum -- utakata-linux-amd64 utakata-linux-arm64 LICENSE > SHA256SUMS)
 
-      - name: Upload release archives
+      - name: Upload release files
         uses: actions/upload-artifact@v7
         with:
-          name: release-archives
+          name: release-files
           path: dist/
           if-no-files-found: error
           compression-level: 0
@@ -64,7 +62,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: release-archives
+          name: release-files
           path: dist/
 
       - name: Create or update the draft release
@@ -83,6 +81,7 @@ jobs:
             gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes
           fi
           gh release upload "$GITHUB_REF_NAME" --clobber \
-            "dist/utakata_${GITHUB_REF_NAME}_linux_amd64.tar.gz" \
-            "dist/utakata_${GITHUB_REF_NAME}_linux_arm64.tar.gz" \
+            dist/utakata-linux-amd64 \
+            dist/utakata-linux-arm64 \
+            dist/LICENSE \
             dist/SHA256SUMS

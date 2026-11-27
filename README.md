@@ -58,7 +58,9 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-GitHub Actions の **Release** が成功したら、GitHub の **Releases** で下書きを開きます。自動生成されたリリースノート、Linux amd64・arm64 のアーカイブ、`SHA256SUMS` を確認し、**Publish release** を押して公開します。
+GitHub Actions の **Release** が成功したら、GitHub の **Releases** で下書きを開きます。自動生成されたリリースノートと添付ファイル（`utakata-linux-amd64`、`utakata-linux-arm64`、`LICENSE`、`SHA256SUMS`）を確認し、**Publish release** を押して公開します。配布用の `LICENSE` には Utakata と Go のライセンスを収録しています。
+
+実行ファイルをダウンロードしたら、`chmod +x utakata-linux-amd64` のように実行権限を付けて使います。
 
 ### コンテナイメージを使う
 
