@@ -51,11 +51,12 @@ sudo systemctl enable --now utakata.service
 
 ## GitHub Releases で配布する
 
-リリースするコミットに `v` で始まるタグを付け、GitHub に push します。
+リリースするバージョンを先頭の `v` を付けずに `<version>` に指定します。配布するコミットにタグを付けて GitHub に push します。
 
 ```sh
-git tag v0.1.0
-git push origin v0.1.0
+version='<version>'
+git tag "v$version"
+git push origin "v$version"
 ```
 
 GitHub Actions の **Release** が成功したら、GitHub の **Releases** で下書きを開きます。自動生成されたリリースノートと添付ファイル（実行ファイル、`LICENSE`、`SHA256SUMS`）を確認し、**Publish release** を押して公開します。配布用の `LICENSE` には Utakata と Go のライセンスを収録しています。
@@ -70,15 +71,18 @@ Linux や macOS では、ダウンロードしたファイルに `chmod +x utaka
 
 ### コンテナイメージを使う
 
-Release を手動で公開すると、**Publish container image** が Linux amd64・arm64 のイメージを GitHub Container Registry に配布します。たとえば Release タグ `v0.1.0` には、イメージタグ `0.1.0` と、GitHub Actions の実行番号・短縮コミット SHA を含むタグ（例 `0.1.0-gh42.gabc1234`）を付けます。完全なコミット SHA はイメージの OCI ラベルで確認できます。
+Release を手動で公開すると、**Publish container image** が Linux amd64・arm64 のイメージを GitHub Container Registry に配布します。イメージタグには、Release タグの先頭の `v` を除いたバージョンと、GitHub Actions の実行番号・短縮コミット SHA を含む `<version>-gh<run-number>.g<short-sha>` 形式の追加タグを使います。完全なコミット SHA はイメージの OCI ラベルで確認できます。
 
 初回は GitHub の **Packages** で公開範囲を設定し、ログインなしの取得を許可する場合は **Public** を選びます。
 
+起動するには、配布済みのイメージタグを `<version>` に指定します。
+
 ```sh
+version='<version>'
 docker run -d --name utakata \
   -p 127.0.0.1:8080:8080 -v utakata_data:/data \
   -e UPLOAD_TIMEOUT=15m -e GC_GRACE_PERIOD=2h \
-  ghcr.io/oshinko/utakata:0.1.0
+  ghcr.io/oshinko/utakata:"$version"
 ```
 
 ## ライセンス
