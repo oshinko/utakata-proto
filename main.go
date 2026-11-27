@@ -17,6 +17,8 @@ import (
 	"time"
 )
 
+var version = "dev"
+
 type settings struct {
 	addr, root           string
 	baseURL              *url.URL
@@ -96,6 +98,10 @@ func envDefault(key, fallback string) string {
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		fmt.Printf("Utakata %s\n", version)
+		return
+	}
 	if err := run(); err != nil {
 		slog.Error("service failed", "error", err)
 		os.Exit(1)

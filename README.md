@@ -69,6 +69,8 @@ GitHub Actions の **Release** が成功したら、GitHub の **Releases** で�
 
 Linux や macOS では、ダウンロードしたファイルに `chmod +x utakata-linux-amd64` のように実行権限を付けて使います。
 
+実行ファイルに `--version` を付けると、ビルド時に埋め込まれたバージョンを表示します。配布バイナリとコンテナイメージでは Release タグの先頭の `v` を除いた値を表示し、バージョンを指定しないローカルビルドでは `dev` を表示します。
+
 ### コンテナイメージを使う
 
 Release を手動で公開すると、**Publish container image** が Linux amd64・arm64 のイメージを GitHub Container Registry に配布します。イメージタグには、Release タグの先頭の `v` を除いたバージョンと、GitHub Actions の実行番号・短縮コミット SHA を含む `<version>-gh<run-number>.g<short-sha>` 形式の追加タグを使います。完全なコミット SHA はイメージの OCI ラベルで確認できます。

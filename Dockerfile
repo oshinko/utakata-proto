@@ -2,7 +2,8 @@ FROM golang:1.27.4-alpine3.24 AS build
 
 WORKDIR /src
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -o /out/utakata .
+ARG VERSION=dev
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=$VERSION" -o /out/utakata .
 
 FROM alpine:3.24
 
