@@ -4,3 +4,5 @@
 *.test
 coverage.out
 /tools/storage-probe/storage-probe
+/minimal-file-sharing
+/data/
