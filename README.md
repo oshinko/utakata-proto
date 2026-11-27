@@ -20,3 +20,7 @@ go run .
 - `MAX_FILE_SIZE` と `MAX_REQUEST_SIZE` はバイト単位です。この実装の暫定値はそれぞれ 32 MiB と 33 MiB です。フォームの有効期限の初期値と公開時点からの上限は `DEFAULT_TTL` と `MAX_TTL`、掃除周期は `GC_INTERVAL` で変更できます。
 
 サービス仕様と S3 の検証状況は [SPEC.md](SPEC.md) を参照してください。
+
+## ライセンス
+
+[MIT License](LICENSE)

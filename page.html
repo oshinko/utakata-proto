@@ -12,6 +12,16 @@
     header { margin: 0 0 1rem; }
     header a { color: #16443c; font-weight: 650; text-decoration: none; }
     main { padding: clamp(1.25rem, 6vw, 2rem); border: 1px solid #d2ddd8; border-radius: 1rem; background: #fff; }
+    footer { display: flex; justify-content: flex-end; margin-top: .9rem; }
+    .source-link {
+      color: #38675b;
+      font-size: .875rem;
+      line-height: 1.4;
+      text-decoration: none;
+      text-underline-offset: .2em;
+    }
+    .source-link:hover { color: #16443c; text-decoration: underline; }
+    .source-mark { font-family: ui-monospace, monospace; font-weight: 600; }
     h1 { margin: 0 0 1.25rem; font-size: 1.5rem; line-height: 1.3; overflow-wrap: anywhere; }
     form, .field { display: grid; gap: .5rem; }
     form { gap: 1rem; }
@@ -77,6 +87,11 @@
       </form>
     {{end}}
   </main>
+  <footer>
+    <a class="source-link" href="https://github.com/oshinko/utakata" rel="noreferrer" aria-label="Source Code on GitHub">
+      <span class="source-mark" aria-hidden="true">&lt;/&gt;</span> Source Code
+    </a>
+  </footer>
   <script>
     const expiresAt = document.getElementById('expires-at');
     if (expiresAt) {
