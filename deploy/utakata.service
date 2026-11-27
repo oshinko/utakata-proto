@@ -1,0 +1,18 @@
+[Unit]
+Description=Utakata file sharing
+After=network.target
+
+[Service]
+Type=exec
+DynamicUser=yes
+StateDirectory=utakata
+StateDirectoryMode=0700
+Environment=LISTEN_ADDR=127.0.0.1:8080
+Environment=STORAGE_ROOT=/var/lib/utakata
+Environment=UPLOAD_TIMEOUT=15m
+Environment=GC_GRACE_PERIOD=2h
+ExecStart=/usr/local/bin/utakata
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

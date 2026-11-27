@@ -20,10 +20,10 @@ docker compose up --build -d
 
 Go 1.25 以上が必要です。リポジトリのルートで以下を実行してください。
 
-```powershell
-$env:LISTEN_ADDR = '127.0.0.1:8080'
-$env:UPLOAD_TIMEOUT = '15m'
-$env:GC_GRACE_PERIOD = '2h'
+```sh
+export LISTEN_ADDR='127.0.0.1:8080'
+export UPLOAD_TIMEOUT='15m'
+export GC_GRACE_PERIOD='2h'
 go run .
 ```
 
@@ -32,6 +32,20 @@ go run .
 - 保存先は既定で、起動時のカレントディレクトリ直下の `data/` です。`STORAGE_ROOT` で読み書き可能な保存先に変更できます。`BASE_URL` には、利用者に表示する公開 URL のオリジンを設定できます。
 - `UPLOAD_TIMEOUT` と `GC_GRACE_PERIOD` は起動時に指定します。上記はローカルで試すための例です。`GC_GRACE_PERIOD` は `UPLOAD_TIMEOUT` より十分長く設定してください。
 - `MAX_FILE_SIZE` と `MAX_REQUEST_SIZE` はバイト単位です。この実装の暫定値はそれぞれ 32 MiB と 33 MiB です。フォームの有効期限の初期値と公開時点からの上限は `DEFAULT_TTL` と `MAX_TTL`、掃除周期は `GC_INTERVAL` で変更できます。
+
+## systemd で起動する
+
+Linux ホストで実行するための [systemd ユニット例](deploy/utakata.service) です。リポジトリのルートでビルドし、バイナリとユニットを配置します。
+
+```sh
+go build -o utakata .
+sudo install -m 0755 utakata /usr/local/bin/utakata
+sudo install -m 0644 deploy/utakata.service /etc/systemd/system/utakata.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now utakata.service
+```
+
+この例では `http://127.0.0.1:8080` で待ち受けます。systemd が実行ユーザーと保存先の `/var/lib/utakata` を用意します。環境変数を変更する場合は、`sudo systemctl edit utakata.service` で `[Service]` の設定を上書きし、サービスを再起動します。
 
 サービス仕様と実行環境の条件は [SPEC.md](SPEC.md) を参照してください。
 
