@@ -1,0 +1,8 @@
+**
+!go.mod
+!go.sum
+!*.go
+!page.html
+!favicon.png
+!LICENSE
+*_test.go
