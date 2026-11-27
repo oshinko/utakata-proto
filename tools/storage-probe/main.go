@@ -66,7 +66,7 @@ func run(ctx context.Context, client *s3.Client, bucket, parentPrefix string) er
 	if parentPrefix != "" && !strings.HasSuffix(parentPrefix, "/") {
 		parentPrefix += "/"
 	}
-	prefix := parentPrefix + "minimal-file-sharing-probe/" + rand.Text() + "/"
+	prefix := parentPrefix + "utakata-probe/" + rand.Text() + "/"
 	fmt.Println("Probe prefix:", prefix)
 	return errors.Join(
 		checkObjects(ctx, client, bucket, prefix+"basic/"),

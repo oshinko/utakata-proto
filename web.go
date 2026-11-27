@@ -25,6 +25,9 @@ import (
 //go:embed page.html
 var pageSource string
 
+//go:embed favicon.png
+var favicon []byte
+
 var pageTemplate = template.Must(template.New("page").Parse(pageSource))
 
 const expiryInputLayout = "2006-01-02T15:04:05"
@@ -69,6 +72,10 @@ func (a *application) routes() http.Handler {
 	mux.HandleFunc("GET /{token}", a.view)
 	mux.HandleFunc("GET /{token}/download", a.download)
 	mux.HandleFunc("POST /{token}/delete", a.delete)
+	mux.HandleFunc("GET /favicon.png", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		w.Write(favicon)
+	})
 	mux.HandleFunc("GET /robots.txt", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		io.WriteString(w, "User-agent: *\nDisallow: /\n")

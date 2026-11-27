@@ -1,3 +1,3 @@
-module minimal-file-sharing
+module utakata
 
 go 1.25.0
