@@ -2,7 +2,9 @@
 !go.mod
 !go.sum
 !*.go
-!page.html
-!favicon.png
+!internal/
+!internal/*.go
+!internal/assets/
+!internal/assets/**
 !LICENSE
-*_test.go
+**/*_test.go

@@ -1,4 +1,4 @@
-package main
+package internal
 
 import (
 	"bufio"
@@ -13,24 +13,91 @@ import (
 	"io/fs"
 	"log/slog"
 	"mime"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"strconv"
 	"sync"
+	"syscall"
 	"time"
 	"unicode/utf8"
 )
 
-//go:embed page.html
+//go:embed assets/page.html
 var pageSource string
 
-//go:embed favicon.png
+//go:embed assets/favicon.png
 var favicon []byte
 
 var pageTemplate = template.Must(template.New("page").Parse(pageSource))
 
 const expiryInputLayout = "2006-01-02T15:04:05"
+
+// Run starts the HTTP server and manages storage cleanup until shutdown.
+func Run() error {
+	cfg, err := readSettings()
+	if err != nil {
+		return err
+	}
+	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: cfg.logLevel}))
+	if err := os.MkdirAll(cfg.root, 0700); err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(cfg.root)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	app := newApplication(cfg, store{root: root}, logger)
+	listener, err := net.Listen("tcp", cfg.addr)
+	if err != nil {
+		return err
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	sweepDone := make(chan struct{})
+	go func() {
+		defer close(sweepDone)
+		ticker := time.NewTicker(cfg.gcInterval)
+		defer ticker.Stop()
+		for ctx.Err() == nil {
+			if failures := app.store.sweep(ctx, time.Now(), cfg.grace); failures != 0 {
+				logger.Warn("storage sweep will retry", "failed_entries", failures)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+
+	server := &http.Server{
+		Handler:           app.routes(),
+		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+	served := make(chan error, 1)
+	go func() { served <- server.Serve(listener) }()
+	logger.Info("listening", "address", listener.Addr().String())
+
+	select {
+	case err = <-served:
+		stop()
+	case <-ctx.Done():
+		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		err = server.Shutdown(shutdown)
+		cancel()
+		if err != nil {
+			server.Close()
+		}
+	}
+	<-sweepDone
+	return err
+}
 
 type application struct {
 	cfg          settings
