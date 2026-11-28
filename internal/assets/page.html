@@ -42,9 +42,27 @@
 <body>
   <header><a href="/">Utakata</a></header>
   <main>
-    {{if .Message}}
+    {{if .LoginForm}}
+      <h1>ログイン</h1>
+      {{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
+      <form method="post" action="/login">
+        <div class="field">
+          <label for="user-id">利用者 ID</label>
+          <input id="user-id" name="userId" required autocomplete="username">
+        </div>
+        <div class="field">
+          <label for="login-password">パスワード</label>
+          <input id="login-password" name="password" type="password" required autocomplete="current-password">
+        </div>
+        <button class="action" type="submit">ログイン</button>
+      </form>
+    {{else if .Message}}
       <h1>{{.Message}}</h1>
-      <a href="/">共有ページを開く</a>
+      {{if .LoginRequired}}
+        <a href="/login">ログイン</a>
+      {{else}}
+        <a href="/">共有ページを開く</a>
+      {{end}}
     {{else if .SharePath}}
       <h1>{{.Filename}}</h1>
       <dl>
@@ -85,6 +103,11 @@
         </div>
         <button class="action" type="submit">共有 URL を作成</button>
       </form>
+      {{if .CanLogout}}
+        <form class="remove" method="post" action="/logout">
+          <button type="submit">ログアウト</button>
+        </form>
+      {{end}}
     {{end}}
   </main>
   <footer>

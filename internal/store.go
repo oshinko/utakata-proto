@@ -91,7 +91,11 @@ func passwordDigest(encoded string) (salt, digest []byte, ok bool) {
 
 func matchesPassword(password, encoded string) bool {
 	salt, digest, ok := passwordDigest(encoded)
-	if !ok || password == "" || len(password) > maxPasswordBytes {
+	return ok && verifyPassword(password, salt, digest)
+}
+
+func verifyPassword(password string, salt, digest []byte) bool {
+	if password == "" || len(password) > maxPasswordBytes {
 		return false
 	}
 	actual, err := pbkdf2.Key(sha256.New, password, salt, passwordIterations, sha256.Size)

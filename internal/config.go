@@ -21,12 +21,15 @@ type settings struct {
 	uploadTimeout, grace time.Duration
 	gcInterval           time.Duration
 	logLevel             slog.Level
+	uploadUsersFile      string
+	uploadSessionTTL     time.Duration
 }
 
 func readSettings() (settings, error) {
 	cfg := settings{
-		addr: envDefault("LISTEN_ADDR", ":8080"),
-		root: envDefault("STORAGE_ROOT", "data"),
+		addr:            envDefault("LISTEN_ADDR", ":8080"),
+		root:            envDefault("STORAGE_ROOT", "data"),
+		uploadUsersFile: os.Getenv("UPLOAD_USERS_FILE"),
 	}
 	if envDefault("STORAGE_TYPE", "filesystem") != "filesystem" {
 		return cfg, errors.New("STORAGE_TYPE must be filesystem")
@@ -67,6 +70,7 @@ func readSettings() (settings, error) {
 		{"GC_INTERVAL", "1h", &cfg.gcInterval},
 		{"UPLOAD_TIMEOUT", "15m", &cfg.uploadTimeout},
 		{"GC_GRACE_PERIOD", "2h", &cfg.grace},
+		{"UPLOAD_SESSION_TTL", "8h", &cfg.uploadSessionTTL},
 	} {
 		value, err := time.ParseDuration(envDefault(entry.key, entry.fallback))
 		if err != nil || value <= 0 {

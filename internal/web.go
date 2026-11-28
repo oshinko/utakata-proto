@@ -64,7 +64,12 @@ func Run() error {
 		ticker := time.NewTicker(cfg.gcInterval)
 		defer ticker.Stop()
 		for ctx.Err() == nil {
-			if failures := app.store.sweep(ctx, time.Now(), cfg.grace); failures != 0 {
+			now := time.Now()
+			failures := app.store.sweep(ctx, now, cfg.grace)
+			if cfg.uploadUsersFile != "" {
+				failures += app.store.sweepUploadSessions(ctx, now, cfg.grace)
+			}
+			if failures != 0 {
 				logger.Warn("storage sweep will retry", "failed_entries", failures)
 			}
 			select {
@@ -105,6 +110,7 @@ type application struct {
 	log          *slog.Logger
 	uploadSlots  chan struct{}
 	uploadRate   rateLimit
+	loginRate    rateLimit
 	deletionRate rateLimit
 }
 
@@ -134,8 +140,17 @@ func (l *rateLimit) allow(limit int) bool {
 
 func (a *application) routes() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", a.home)
-	mux.HandleFunc("POST /shares", a.upload)
+	if a.cfg.uploadUsersFile == "" {
+		mux.HandleFunc("GET /{$}", a.home)
+		mux.HandleFunc("POST /shares", a.upload)
+	} else {
+		sameOrigin := http.NewCrossOriginProtection()
+		mux.HandleFunc("GET /{$}", a.requireUploadSession(a.home))
+		mux.Handle("POST /shares", sameOrigin.Handler(a.requireUploadSession(a.upload)))
+		mux.HandleFunc("GET /login", a.login)
+		mux.Handle("POST /login", sameOrigin.Handler(http.HandlerFunc(a.login)))
+		mux.Handle("POST /logout", sameOrigin.Handler(http.HandlerFunc(a.logout)))
+	}
 	mux.HandleFunc("GET /{token}", a.view)
 	mux.HandleFunc("GET /{token}/download", a.download)
 	mux.HandleFunc("POST /{token}/delete", a.delete)
@@ -164,6 +179,8 @@ type pageData struct {
 	Size                          int64
 	ShareURL, SharePath           string
 	CanDelete                     bool
+	LoginForm, LoginRequired      bool
+	CanLogout                     bool
 }
 
 func (a *application) render(w http.ResponseWriter, status int, data pageData) {
@@ -185,6 +202,7 @@ func (a *application) home(w http.ResponseWriter, r *http.Request) {
 		MaxExpiry:     now.Add(a.cfg.maxTTL).Format(expiryInputLayout),
 		Now:           now.Format(expiryInputLayout),
 		MaxFile:       maxFile,
+		CanLogout:     a.cfg.uploadUsersFile != "",
 	})
 }
 
