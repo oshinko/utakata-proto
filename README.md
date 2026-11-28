@@ -41,12 +41,36 @@ go run .
 
 ### systemd で起動する
 
-Linux ホストで実行するための [systemd ユニット例](deploy/utakata.service) です。リポジトリのルートでビルドし、バイナリとユニットを配置します。
+Linux ホストで、[GitHub Releases](https://github.com/oshinko/utakata-proto/releases/latest) の最新版から実行ファイルをインストールします。`arch` をホストに合わせて `amd64`、`arm64`、`386` のいずれかに変更してください。
 
 ```sh
-go build -o utakata .
-sudo install -m 0755 utakata /usr/local/bin/utakata
-sudo install -m 0644 deploy/utakata.service /etc/systemd/system/utakata.service
+arch=amd64
+binary="utakata-linux-$arch"
+curl -fL -o "$binary" "https://github.com/oshinko/utakata-proto/releases/latest/download/$binary" &&
+  sudo install -m 0755 "$binary" /usr/local/bin/utakata
+```
+
+systemd ユニットを配置し、サービスを有効にします。
+
+```sh
+sudo install -m 0644 /dev/stdin /etc/systemd/system/utakata.service <<'EOF'
+[Unit]
+Description=Utakata file sharing
+After=network.target
+
+[Service]
+Type=exec
+DynamicUser=yes
+StateDirectory=utakata
+StateDirectoryMode=0700
+Environment=LISTEN_ADDR=127.0.0.1:8080
+Environment=STORAGE_ROOT=/var/lib/utakata
+ExecStart=/usr/local/bin/utakata
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+EOF
 sudo systemctl daemon-reload
 sudo systemctl enable --now utakata.service
 ```
