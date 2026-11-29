@@ -203,7 +203,6 @@ func TestUploadAuthenticationTransport(t *testing.T) {
 	app := testApp(t)
 	app.cfg.uploadUsersFile = filepath.Join(t.TempDir(), "upload-users.json")
 	app.cfg.uploadSessionTTL = time.Hour
-	app.cfg.baseURL = &url.URL{Scheme: "https", Host: "share.example"}
 	password, err := hashPassword("transport test password")
 	if err != nil {
 		t.Fatal(err)
@@ -216,19 +215,23 @@ func TestUploadAuthenticationTransport(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := app.routes()
+	publicURL := &url.URL{Scheme: "https", Host: "share.example"}
 	for _, test := range []struct {
 		name, target, peer, forwardedProto string
+		baseURL                            *url.URL
 		status                             int
 		secure                             bool
 	}{
-		{"direct TLS", "https://share.example/login", "192.0.2.1:1", "", http.StatusSeeOther, true},
-		{"TLS proxy", "http://share.example/login", "192.0.2.1:1", "https", http.StatusSeeOther, true},
-		{"proxy without TLS", "http://share.example/login", "192.0.2.1:1", "http", http.StatusForbidden, false},
-		{"forwarded header for wrong host", "http://other.example/login", "192.0.2.1:1", "https", http.StatusForbidden, false},
-		{"nonlocal HTTP", "http://localhost/login", "192.0.2.1:1", "", http.StatusForbidden, false},
-		{"local HTTP", "http://127.0.0.1/login", "127.0.0.1:1", "", http.StatusSeeOther, false},
+		{"direct TLS", "https://share.example/login", "192.0.2.1:1", "", nil, http.StatusSeeOther, true},
+		{"TLS proxy without BASE_URL", "http://share.example/login", "192.0.2.1:1", "https", nil, http.StatusSeeOther, true},
+		{"TLS proxy with a different BASE_URL host", "http://backend.example:8080/login", "192.0.2.1:1", "https", publicURL, http.StatusSeeOther, true},
+		{"proxy without TLS", "http://share.example/login", "192.0.2.1:1", "http", publicURL, http.StatusForbidden, false},
+		{"proxy without a forwarded header", "http://share.example/login", "192.0.2.1:1", "", publicURL, http.StatusForbidden, false},
+		{"nonlocal HTTP", "http://localhost/login", "192.0.2.1:1", "", nil, http.StatusForbidden, false},
+		{"local HTTP", "http://127.0.0.1/login", "127.0.0.1:1", "", nil, http.StatusSeeOther, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			app.cfg.baseURL = test.baseURL
 			body := url.Values{"userId": {"alice"}, "password": {"transport test password"}}
 			request := httptest.NewRequest(http.MethodPost, test.target, strings.NewReader(body.Encode()))
 			request.RemoteAddr = test.peer

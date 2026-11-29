@@ -51,9 +51,8 @@ func (a *application) uploadTransport(w http.ResponseWriter, r *http.Request) (s
 	if r.TLS != nil {
 		return true, true
 	}
-	// BASE_URL opts in to an HTTPS reverse proxy that preserves Host and sets this header.
-	if base := a.cfg.baseURL; base != nil && base.Scheme == "https" &&
-		strings.EqualFold(r.Host, base.Host) && r.Header.Get("X-Forwarded-Proto") == "https" {
+	// The reverse proxy must overwrite this header, and the backend must be private.
+	if r.Header.Get("X-Forwarded-Proto") == "https" {
 		return true, true
 	}
 	peer, _, err := net.SplitHostPort(r.RemoteAddr)
@@ -64,7 +63,7 @@ func (a *application) uploadTransport(w http.ResponseWriter, r *http.Request) (s
 		(strings.EqualFold(host, "localhost") || address.Unmap().IsLoopback()) {
 		return false, true
 	}
-	a.render(w, http.StatusForbidden, pageData{Message: "アップロード認証には HTTPS が必要です。"})
+	a.render(w, http.StatusForbidden, pageData{Message: "アップロード認証で HTTPS を確認できませんでした。リバースプロキシを使用している場合は、転送設定を確認してください。"})
 	return false, false
 }
 
