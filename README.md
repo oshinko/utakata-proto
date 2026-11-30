@@ -108,6 +108,7 @@ Compose では、利用者設定ファイルの親ディレクトリを読み取
 
 | 環境変数 | 既定値 | 用途 |
 | --- | --- | --- |
+| `APP_NAME` | `Utakata` | ブラウザーのタブと画面上部に表示するサービス名。空欄の場合は既定値を使います。 |
 | `LISTEN_ADDR` | `:8080` | HTTP の待受アドレス。ローカル接続に限定する例は `127.0.0.1:8080`。 |
 | `BASE_URL` | 未指定 | 共有 URL の HTTP(S) オリジン（例 `https://share.example.com`）。未指定時は、受信したリクエストの `Host` と TLS の有無で決まります。 |
 | `STORAGE_ROOT` | `data` | 保存先。相対パスは起動時のカレントディレクトリが基準。 |
@@ -126,7 +127,7 @@ Compose では、利用者設定ファイルの親ディレクトリを読み取
 
 サイズはバイト単位の正の整数、時間は `15m` や `2h` のような正の期間で指定します。アップロードの HTTP リクエスト本文全体の上限は `MAX_FILE_SIZE` と `UPLOAD_REQUEST_OVERHEAD` の合計です。`DEFAULT_TTL` は `MAX_TTL` 以下にします。`GC_GRACE_PERIOD` は `UPLOAD_TIMEOUT` より長い値が必要です。
 
-起動例ではアップロードと掃除の既定値を使います。Compose では `MAX_CONCURRENT_UPLOADS`、`UPLOAD_TIMEOUT`、`GC_GRACE_PERIOD`、`UPLOAD_USERS_FILE`、`UPLOAD_SESSION_TTL`、`BASE_URL` をホスト側で指定できます。ほかの設定を渡すには [compose.yaml](compose.yaml) の `environment` に追加します。
+起動例ではアップロードと掃除の既定値を使います。Compose では `APP_NAME`、`MAX_CONCURRENT_UPLOADS`、`UPLOAD_TIMEOUT`、`GC_GRACE_PERIOD`、`UPLOAD_USERS_FILE`、`UPLOAD_SESSION_TTL`、`BASE_URL` をホスト側で指定できます。ほかの設定を渡すには [compose.yaml](compose.yaml) の `environment` に追加します。
 
 ## GitHub Releases で配布する
 

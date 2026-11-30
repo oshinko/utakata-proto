@@ -14,6 +14,7 @@ import (
 
 type settings struct {
 	addr, root           string
+	appName              string
 	baseURL              *url.URL
 	maxFile, maxRequest  int64
 	maxConcurrentUploads int
@@ -29,7 +30,11 @@ func readSettings() (settings, error) {
 	cfg := settings{
 		addr:            envDefault("LISTEN_ADDR", ":8080"),
 		root:            envDefault("STORAGE_ROOT", "data"),
+		appName:         strings.TrimSpace(os.Getenv("APP_NAME")),
 		uploadUsersFile: os.Getenv("UPLOAD_USERS_FILE"),
+	}
+	if cfg.appName == "" {
+		cfg.appName = "Utakata"
 	}
 	if envDefault("STORAGE_TYPE", "filesystem") != "filesystem" {
 		return cfg, errors.New("STORAGE_TYPE must be filesystem")

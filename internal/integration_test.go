@@ -23,6 +23,7 @@ import (
 func testApp(t *testing.T) *application {
 	t.Helper()
 	return testAppWithSettings(t, settings{
+		appName: "Utakata",
 		maxFile: 1024, maxRequest: 4096, maxConcurrentUploads: 4,
 		defaultTTL: time.Hour, maxTTL: 24 * time.Hour, uploadTimeout: time.Minute, grace: time.Hour,
 	})
@@ -61,6 +62,33 @@ func uploadRequest(t *testing.T, filename, content, password string, expiry time
 	request := httptest.NewRequest(http.MethodPost, "/shares", &body)
 	request.Header.Set("Content-Type", form.FormDataContentType())
 	return request
+}
+
+func TestAppNameOnHome(t *testing.T) {
+	t.Setenv("UPLOAD_USERS_FILE", "")
+	for _, test := range []struct {
+		name, configured, displayed string
+	}{
+		{"default", "", "Utakata"},
+		{"custom", "開発 & <共有>", "開発 &amp; &lt;共有&gt;"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("APP_NAME", test.configured)
+			cfg, err := readSettings()
+			if err != nil {
+				t.Fatal(err)
+			}
+			response := httptest.NewRecorder()
+			testAppWithSettings(t, cfg).routes().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
+			page := response.Body.String()
+			if response.Code != http.StatusOK ||
+				!strings.Contains(page, "<title>"+test.displayed+" | ファイル共有</title>") ||
+				!strings.Contains(page, `<header><a href="/">`+test.displayed+"</a></header>") ||
+				!strings.Contains(page, "<h1>ファイルを共有</h1>") {
+				t.Fatal("page did not display the service name and existing subtitles")
+			}
+		})
+	}
 }
 
 func TestUploadSettings(t *testing.T) {

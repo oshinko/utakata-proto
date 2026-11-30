@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" type="image/png" sizes="48x48" href="/favicon.png">
-  <title>Utakata | ファイル共有</title>
+  <title>{{.AppName}} | ファイル共有</title>
   <style>
     :root { font-family: system-ui, sans-serif; color: #172128; background: #eef3f1; color-scheme: light; }
     * { box-sizing: border-box; }
@@ -41,7 +41,7 @@
   </style>
 </head>
 <body>
-  <header><a href="/">Utakata</a></header>
+  <header><a href="/">{{.AppName}}</a></header>
   <main>
     {{if .LoginForm}}
       <h1>ログイン</h1>

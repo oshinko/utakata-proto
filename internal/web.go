@@ -172,6 +172,7 @@ func (a *application) routes() http.Handler {
 }
 
 type pageData struct {
+	AppName                       string
 	Message                       string
 	DefaultExpiry, MaxExpiry, Now string
 	MaxFile                       string
@@ -184,6 +185,7 @@ type pageData struct {
 }
 
 func (a *application) render(w http.ResponseWriter, status int, data pageData) {
+	data.AppName = a.cfg.appName
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	if err := pageTemplate.Execute(w, data); err != nil {
