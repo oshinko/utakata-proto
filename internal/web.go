@@ -3,10 +3,7 @@ package internal
 import (
 	"bufio"
 	"context"
-	"crypto/rand"
 	_ "embed"
-	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"html/template"
 	"io"
@@ -64,12 +61,7 @@ func Run() error {
 		ticker := time.NewTicker(cfg.gcInterval)
 		defer ticker.Stop()
 		for ctx.Err() == nil {
-			now := time.Now()
-			failures := app.store.sweep(ctx, now, cfg.grace)
-			if cfg.uploadUsersFile != "" {
-				failures += app.store.sweepUploadSessions(ctx, now, cfg.grace)
-			}
-			if failures != 0 {
+			if failures := app.store.sweep(ctx, time.Now(), cfg.grace); failures != 0 {
 				logger.Warn("storage sweep will retry", "failed_entries", failures)
 			}
 			select {
@@ -145,8 +137,8 @@ func (a *application) routes() http.Handler {
 		mux.HandleFunc("POST /shares", a.upload)
 	} else {
 		sameOrigin := http.NewCrossOriginProtection()
-		mux.HandleFunc("GET /{$}", a.requireUploadSession(a.home))
-		mux.Handle("POST /shares", sameOrigin.Handler(a.requireUploadSession(a.upload)))
+		mux.HandleFunc("GET /{$}", a.requireSession(a.home))
+		mux.Handle("POST /shares", sameOrigin.Handler(a.requireSession(a.upload)))
 		mux.HandleFunc("GET /login", a.login)
 		mux.Handle("POST /login", sameOrigin.Handler(http.HandlerFunc(a.login)))
 		mux.Handle("POST /logout", sameOrigin.Handler(http.HandlerFunc(a.logout)))
@@ -239,11 +231,8 @@ func (a *application) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var random [32]byte
-	rand.Read(random[:])
-	token := base64.RawURLEncoding.EncodeToString(random[:])
-	key := shareKey(hex.EncodeToString(random[:]))
-	meta := metadata{SchemaVersion: 1}
+	token, shareKey := issueToken()
+	var meta shareMetadata
 	fields := make(map[string]string, 2)
 	for {
 		part, err := form.NextRawPart()
@@ -274,7 +263,7 @@ func (a *application) upload(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			meta.Filename, meta.ContentType = filename, http.DetectContentType(sample)
-			meta.Size, err = a.store.saveContent(key, source, a.cfg.maxFile)
+			meta.Size, err = a.store.saveContent(shareKey, source, a.cfg.maxFile)
 			if err != nil {
 				a.uploadError(w, ctx, err)
 				return
@@ -338,7 +327,7 @@ func (a *application) upload(w http.ResponseWriter, r *http.Request) {
 		a.render(w, http.StatusBadRequest, pageData{Message: "有効期限には、現在より後で上限を超えない日時を指定してください。"})
 		return
 	}
-	if err := a.store.publish(ctx, key, meta); err != nil {
+	if err := a.store.publish(ctx, shareKey, meta); err != nil {
 		a.uploadError(w, ctx, err)
 		return
 	}
@@ -361,25 +350,25 @@ func (a *application) uploadError(w http.ResponseWriter, ctx context.Context, er
 	}
 }
 
-func (a *application) loadShare(w http.ResponseWriter, r *http.Request) (shareKey, metadata, bool) {
+func (a *application) loadShare(w http.ResponseWriter, r *http.Request) (storageKey, shareMetadata, bool) {
 	key, valid := decodeToken(r.PathValue("token"))
 	if !valid {
 		a.render(w, http.StatusNotFound, pageData{Message: "共有が見つかりません。"})
-		return "", metadata{}, false
+		return "", shareMetadata{}, false
 	}
 	meta, err := a.store.readMetadata(key)
 	switch {
-	case errors.Is(err, fs.ErrNotExist), errors.Is(err, errInvalidMetadata):
+	case errors.Is(err, fs.ErrNotExist), errors.Is(err, errInvalidMetadata), err == nil && meta.Schema != shareSchema:
 		a.render(w, http.StatusNotFound, pageData{Message: "共有が見つかりません。"})
 	case err != nil:
 		a.log.Warn("share metadata read failed")
 		a.render(w, http.StatusServiceUnavailable, pageData{Message: "共有情報を読み取れませんでした。"})
-	case !time.Now().Before(meta.ExpiresAt):
+	case meta.expired(time.Now()):
 		a.render(w, http.StatusGone, pageData{Message: "共有の有効期限が切れました。"})
 	default:
-		return key, meta, true
+		return key, meta.shareMetadata, true
 	}
-	return "", metadata{}, false
+	return "", shareMetadata{}, false
 }
 
 func (a *application) view(w http.ResponseWriter, r *http.Request) {
@@ -451,7 +440,7 @@ func (a *application) delete(w http.ResponseWriter, r *http.Request) {
 		a.render(w, http.StatusForbidden, pageData{Message: "このパスワードでは共有を削除できません。"})
 		return
 	}
-	if err := a.store.deleteShare(key); err != nil {
+	if err := a.store.deleteRecord(key); err != nil {
 		a.log.Warn("share deletion incomplete")
 		a.render(w, http.StatusServiceUnavailable, pageData{Message: "削除を確認できませんでした。"})
 		return

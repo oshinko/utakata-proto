@@ -249,7 +249,7 @@ func TestShareLifecycleThroughHTTP(t *testing.T) {
 		t.Fatal("upload did not return a canonical token")
 	}
 	meta, err := app.store.readMetadata(key)
-	if err != nil || meta.Filename != filename || !meta.ExpiresAt.Equal(expiry) || meta.ExpiresAt.Location() != time.UTC ||
+	if err != nil || meta.Schema != shareSchema || meta.Filename != filename || !meta.ExpiresAt.Equal(expiry) || meta.ExpiresAt.Location() != time.UTC ||
 		meta.RemovePasswordHash == "" || strings.Contains(meta.RemovePasswordHash, password) {
 		t.Fatalf("unexpected stored metadata: %v", err)
 	}
@@ -289,7 +289,7 @@ func TestShareLifecycleThroughHTTP(t *testing.T) {
 	if _, err := app.store.root.Stat(string(key)); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("deleted share directory remains or could not be checked: %v", err)
 	}
-	if err := app.store.deleteShare(key); err != nil {
+	if err := app.store.deleteRecord(key); err != nil {
 		t.Fatalf("repeat deletion: %v", err)
 	}
 }
@@ -299,6 +299,9 @@ func TestExpiredPasswordlessShareIsBlockedThenRemoved(t *testing.T) {
 	handler := app.routes()
 	const token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 	key, _ := decodeToken(token)
+	if key != "66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925" {
+		t.Fatalf("storage key = %q, want SHA-256 of the decoded token", key)
+	}
 	path := "/" + token
 	now := time.Now().UTC()
 	if _, err := app.store.saveContent(key, strings.NewReader(""), 1); err != nil {
@@ -309,15 +312,15 @@ func TestExpiredPasswordlessShareIsBlockedThenRemoved(t *testing.T) {
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("unpublished content response = %d", response.Code)
 	}
-	meta := metadata{
-		SchemaVersion: 1, CreatedAt: now.Add(-2 * time.Hour), ExpiresAt: now.Add(-time.Hour),
+	meta := shareMetadata{
+		metadata: metadata{ExpiresAt: now.Add(-time.Hour)}, CreatedAt: now.Add(-2 * time.Hour),
 		Filename: "empty.txt", ContentType: "text/plain", Size: 0,
 	}
 	if err := app.store.publish(t.Context(), key, meta); err != nil {
 		t.Fatal(err)
 	}
 	data, err := app.store.root.ReadFile(string(key) + metadataName)
-	if err != nil || bytes.Contains(data, []byte("removePasswordHash")) {
+	if err != nil || bytes.Contains(data, []byte("removePasswordHash")) || !bytes.Contains(data, []byte(`"schema":"share/v0"`)) {
 		t.Fatalf("passwordless metadata was not saved with the optional key omitted: %v", err)
 	}
 	for _, route := range []string{path, path + "/download"} {
@@ -327,11 +330,21 @@ func TestExpiredPasswordlessShareIsBlockedThenRemoved(t *testing.T) {
 			t.Fatalf("expired share response = %d, want 410", response.Code)
 		}
 	}
+	sessionToken, err := app.store.createSession(t.Context(), session{
+		UserID: "alice", CredentialHash: strings.Repeat("0", 64),
+	}, meta.ExpiresAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessionKey, _ := decodeToken(sessionToken)
 	if failures := app.store.sweep(t.Context(), now, app.cfg.grace); failures != 0 {
 		t.Fatalf("sweep errors = %d", failures)
 	}
 	if _, err := app.store.root.Stat(string(key)); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("expired share directory remains: %v", err)
+	}
+	if _, err := app.store.root.Stat(string(sessionKey)); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("expired session directory remains: %v", err)
 	}
 }
 
@@ -374,8 +387,8 @@ func TestPartialMetadataStaysUnpublishedAndIsCollectedAfterGrace(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	meta := metadata{
-		SchemaVersion: 1, CreatedAt: now, ExpiresAt: now.Add(4 * app.cfg.grace),
+	meta := shareMetadata{
+		metadata: metadata{Schema: shareSchema, ExpiresAt: now.Add(4 * app.cfg.grace)}, CreatedAt: now,
 		Filename: "example.txt", ContentType: "text/plain", Size: 7,
 	}
 	data, err := json.Marshal(meta)
@@ -411,6 +424,37 @@ func TestPartialMetadataStaysUnpublishedAndIsCollectedAfterGrace(t *testing.T) {
 	}
 }
 
+func TestShareMetadataRequiresRecognizedSchema(t *testing.T) {
+	app := testApp(t)
+	handler := app.routes()
+	now := time.Now().UTC()
+	for _, schema := range []string{"", "other", "share", "share/v1"} {
+		token, key := issueToken()
+		if _, err := app.store.saveContent(key, strings.NewReader("payload"), 7); err != nil {
+			t.Fatal(err)
+		}
+		data, err := json.Marshal(struct {
+			Schema      string    `json:"schema,omitempty"`
+			CreatedAt   time.Time `json:"createdAt"`
+			ExpiresAt   time.Time `json:"expiresAt"`
+			Filename    string    `json:"filename"`
+			ContentType string    `json:"contentType"`
+			Size        int64     `json:"size"`
+		}{schema, now, now.Add(time.Hour), "example.txt", "text/plain", 7})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := app.store.writeMetadata(t.Context(), key, data); err != nil {
+			t.Fatal(err)
+		}
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/"+token, nil))
+		if response.Code != http.StatusNotFound {
+			t.Fatalf("share with schema %q returned %d, want 404", schema, response.Code)
+		}
+	}
+}
+
 func TestSweepRetainsMetadataSavedWithoutIssuingURL(t *testing.T) {
 	app := testApp(t)
 	key, _ := decodeToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
@@ -418,8 +462,8 @@ func TestSweepRetainsMetadataSavedWithoutIssuingURL(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	meta := metadata{
-		SchemaVersion: 1, CreatedAt: now, ExpiresAt: now.Add(4 * app.cfg.grace),
+	meta := shareMetadata{
+		metadata: metadata{ExpiresAt: now.Add(4 * app.cfg.grace)}, CreatedAt: now,
 		Filename: "example.txt", ContentType: "text/plain", Size: 7,
 	}
 	if err := app.store.publish(t.Context(), key, meta); err != nil {

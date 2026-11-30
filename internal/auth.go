@@ -12,15 +12,23 @@ import (
 )
 
 const (
-	secureUploadSessionCookie = "__Host-utakata-upload-session"
-	httpUploadSessionCookie   = "utakata-upload-session"
+	secureSessionCookie = "__Host-utakata-session"
+	httpSessionCookie   = "utakata-session"
 )
 
-func uploadSessionCookieName(secure bool) string {
+func sessionCookieName(secure bool) string {
 	if secure {
-		return secureUploadSessionCookie
+		return secureSessionCookie
 	}
-	return httpUploadSessionCookie
+	return httpSessionCookie
+}
+
+func sessionPath(r *http.Request, cookieName string) (storageKey, bool) {
+	cookie, err := r.Cookie(cookieName)
+	if err != nil {
+		return "", false
+	}
+	return decodeToken(cookie.Value)
 }
 
 type uploadCredential struct {
@@ -87,43 +95,38 @@ func (a *application) login(w http.ResponseWriter, r *http.Request) {
 		a.render(w, http.StatusForbidden, pageData{LoginForm: true, Message: "利用者 ID またはパスワードが正しくありません。"})
 		return
 	}
-	a.startUploadSession(w, r, id, credential.fingerprint())
+	a.startSession(w, r, id, credential.fingerprint())
 }
 
-func (a *application) startUploadSession(w http.ResponseWriter, r *http.Request, id, credentialHash string) {
+func (a *application) startSession(w http.ResponseWriter, r *http.Request, id, credentialHash string) {
 	secure := requestIsHTTPS(r)
-	name := uploadSessionCookieName(secure)
-	if cookie, err := r.Cookie(name); err == nil && len(cookie.Value) == 43 {
-		if err := a.store.remove(uploadSessionPath(cookie.Value)); err != nil {
-			a.uploadAuthUnavailable(w)
-			return
-		}
+	name := sessionCookieName(secure)
+	if err := a.endSession(r, name); err != nil {
+		a.uploadAuthUnavailable(w)
+		return
 	}
-	session := uploadSession{
-		UserID: id, CredentialHash: credentialHash,
-		ExpiresAt: time.Now().UTC().Add(a.cfg.uploadSessionTTL),
-	}
-	token, err := a.store.createUploadSession(session)
+	expiresAt := time.Now().UTC().Add(a.cfg.uploadSessionTTL)
+	token, err := a.store.createSession(r.Context(), session{UserID: id, CredentialHash: credentialHash}, expiresAt)
 	if err != nil {
 		a.uploadAuthUnavailable(w)
 		return
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name: name, Value: token, Path: "/", Expires: session.ExpiresAt,
+		Name: name, Value: token, Path: "/", Expires: expiresAt,
 		Secure: secure, HttpOnly: true, SameSite: http.SameSiteLaxMode,
 	})
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
-func (a *application) requireUploadSession(next http.HandlerFunc) http.HandlerFunc {
+func (a *application) requireSession(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		cookie, err := r.Cookie(uploadSessionCookieName(requestIsHTTPS(r)))
-		if err != nil || len(cookie.Value) != 43 {
+		key, valid := sessionPath(r, sessionCookieName(requestIsHTTPS(r)))
+		if !valid {
 			a.requireUploadLogin(w, r)
 			return
 		}
-		session, err := a.store.readUploadSession(uploadSessionPath(cookie.Value))
-		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errInvalidUploadSession) {
+		meta, err := a.store.readMetadata(key)
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errInvalidMetadata) {
 			a.requireUploadLogin(w, r)
 			return
 		}
@@ -131,7 +134,7 @@ func (a *application) requireUploadSession(next http.HandlerFunc) http.HandlerFu
 			a.uploadAuthUnavailable(w)
 			return
 		}
-		if !time.Now().Before(session.ExpiresAt) {
+		if meta.Schema != sessionSchema || meta.expired(time.Now()) {
 			a.requireUploadLogin(w, r)
 			return
 		}
@@ -140,8 +143,8 @@ func (a *application) requireUploadSession(next http.HandlerFunc) http.HandlerFu
 			a.uploadAuthUnavailable(w)
 			return
 		}
-		credential, ok := users[session.UserID]
-		if !ok || credential.fingerprint() != session.CredentialHash {
+		credential, ok := users[meta.UserID]
+		if !ok || credential.fingerprint() != meta.CredentialHash {
 			a.requireUploadLogin(w, r)
 			return
 		}
@@ -159,18 +162,34 @@ func (a *application) requireUploadLogin(w http.ResponseWriter, r *http.Request)
 
 func (a *application) logout(w http.ResponseWriter, r *http.Request) {
 	secure := requestIsHTTPS(r)
-	name := uploadSessionCookieName(secure)
-	if cookie, err := r.Cookie(name); err == nil && len(cookie.Value) == 43 {
-		if err := a.store.remove(uploadSessionPath(cookie.Value)); err != nil {
-			a.uploadAuthUnavailable(w)
-			return
-		}
+	name := sessionCookieName(secure)
+	if err := a.endSession(r, name); err != nil {
+		a.uploadAuthUnavailable(w)
+		return
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name: name, Path: "/", MaxAge: -1,
 		Secure: secure, HttpOnly: true, SameSite: http.SameSiteLaxMode,
 	})
 	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func (a *application) endSession(r *http.Request, name string) error {
+	key, valid := sessionPath(r, name)
+	if !valid {
+		return nil
+	}
+	meta, err := a.store.readMetadata(key)
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errInvalidMetadata) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if meta.Schema == sessionSchema {
+		return a.store.deleteRecord(key)
+	}
+	return nil
 }
 
 func (a *application) uploadAuthUnavailable(w http.ResponseWriter) {

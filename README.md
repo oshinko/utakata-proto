@@ -82,6 +82,8 @@ sudo systemctl enable --now utakata.service
 
 共有データは、Utakata から読み書きできるファイルシステム上の `STORAGE_ROOT` に保存します。永続ストレージの選択とマウントは運用環境で行い、保存先を Web から直接公開しないでください。Utakata は HTTP で待ち受けます。HTTPS で公開する場合はリバースプロキシで TLS を終端します。表示する共有 URL のオリジンは `BASE_URL` で指定できます。
 
+共有とセッションのトークンは、32バイトの乱数をパディングなしの Base64URL にした43文字です。`STORAGE_ROOT` 直下に、その32バイトの SHA-256 を小文字の16進数にした名前でディレクトリを作ります。`metadata.json` の `schema` は共有が `share/v0`、セッションが `session/v0` です。共有だけが実データを `content` に保存し、どちらも `expiresAt` に基づいて掃除します。
+
 ダウンロードは添付ファイルとして配信します。共有 URL の漏えいを防ぐため、アクセス時に参照元 URL の送信を抑え、Utakata 本体のログに Token や削除パスワードを記録しません。リバースプロキシを使う場合は、アクセスログの設定によって Token を含むリクエストパスが記録されることがあります。匿名利用による負荷を抑えるため、アップロードの頻度と同時実行数、削除の試行回数に上限を設けます。
 
 ### アップロードする利用者を制限する
@@ -100,7 +102,7 @@ sudo systemctl enable --now utakata.service
 
 セッションは `STORAGE_ROOT` 内に保存するため、同じ保存先で再起動すれば期限まで使えます。公開環境では、HTTPS を終端するリバースプロキシにだけ Utakata の待受ポートへの接続を許可してください。プロキシは `X-Forwarded-Proto` を実際の接続方式で上書きします。Utakata は `X-Forwarded-Proto: https` を受け取ると HTTPS 経由と判定し、セッション Cookie に `Secure` を付けます。
 
-セッション Cookie の名前は、HTTPS では `__Host-utakata-upload-session`、HTTP では `utakata-upload-session` です。
+セッション Cookie の名前は、HTTPS では `__Host-utakata-session`、HTTP では `utakata-session` です。
 
 Compose では、利用者設定ファイルの親ディレクトリを読み取り専用でマウントし、`UPLOAD_USERS_FILE` にコンテナ内のパスを指定します。コンテナの実行ユーザーが設定ファイルを読み取れるようにしてください。
 

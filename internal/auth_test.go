@@ -124,7 +124,7 @@ func TestUploadAuthenticationLifecycle(t *testing.T) {
 		t.Helper()
 		response := check(login(id, password), nil, http.StatusSeeOther)
 		cookies := response.Result().Cookies()
-		if response.Header().Get("Location") != "/" || len(cookies) != 1 || cookies[0].Name != httpUploadSessionCookie ||
+		if response.Header().Get("Location") != "/" || len(cookies) != 1 || cookies[0].Name != httpSessionCookie ||
 			!cookies[0].HttpOnly || cookies[0].Secure || cookies[0].SameSite != http.SameSiteLaxMode ||
 			time.Until(cookies[0].Expires) < 7*time.Hour {
 			t.Fatal("login did not return the expected redirect and session cookie")
@@ -133,10 +133,33 @@ func TestUploadAuthenticationLifecycle(t *testing.T) {
 	}
 	alice := signIn("alice")
 	bob := signIn("bob")
+	sessionKey, valid := decodeToken(alice.Value)
+	if !valid {
+		t.Fatal("login did not issue a canonical session token")
+	}
+	data, err := app.store.root.ReadFile(string(sessionKey) + metadataName)
+	if err != nil || !bytes.Contains(data, []byte(`"schema":"session/v0"`)) {
+		t.Fatalf("session metadata does not have the expected path or schema: %v", err)
+	}
+	if _, err := app.store.root.Stat(string(sessionKey) + contentName); !os.IsNotExist(err) {
+		t.Fatalf("session unexpectedly has content: %v", err)
+	}
+	// The schema, rather than the presence of content, determines how a token can be used.
+	if err := app.store.root.WriteFile(string(sessionKey)+contentName, []byte("stray content"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	// A fresh application has no memory of the session.
 	handler = newApplication(app.cfg, app.store, app.log).routes()
 	check(getHome(), alice, http.StatusOK)
+	check(httptest.NewRequest(http.MethodGet, "/"+alice.Value, nil), nil, http.StatusNotFound)
+	check(httptest.NewRequest(http.MethodGet, "/"+alice.Value+"/download", nil), nil, http.StatusNotFound)
+	check(httptest.NewRequest(http.MethodPost, "/"+alice.Value+"/delete", nil), nil, http.StatusNotFound)
 	path := check(newShare(), alice, http.StatusSeeOther).Header().Get("Location")
+	shareAsSession := &http.Cookie{Name: httpSessionCookie, Value: strings.TrimPrefix(path, "/")}
+	check(getHome(), shareAsSession, http.StatusSeeOther)
+	check(newShare(), shareAsSession, http.StatusForbidden)
+	check(httptest.NewRequest(http.MethodPost, "/logout", nil), shareAsSession, http.StatusSeeOther)
+	check(login("alice", password), shareAsSession, http.StatusSeeOther)
 	check(httptest.NewRequest(http.MethodGet, path, nil), nil, http.StatusOK)
 	check(httptest.NewRequest(http.MethodGet, path+"/download", nil), nil, http.StatusOK)
 
@@ -166,11 +189,12 @@ func TestUploadAuthenticationLifecycle(t *testing.T) {
 	check(getHome(), alice, http.StatusOK)
 
 	removed := check(httptest.NewRequest(http.MethodPost, "/logout", nil), alice, http.StatusSeeOther).Result().Cookies()
-	if len(removed) != 1 || removed[0].Name != httpUploadSessionCookie || removed[0].MaxAge >= 0 {
+	if len(removed) != 1 || removed[0].Name != httpSessionCookie || removed[0].MaxAge >= 0 {
 		t.Fatal("logout did not clear the browser cookie")
 	}
 	check(newShare(), alice, http.StatusForbidden)
-	if _, err := app.store.root.Stat(uploadSessionPath(alice.Value)); !os.IsNotExist(err) {
+	key, _ := decodeToken(alice.Value)
+	if _, err := app.store.root.Stat(string(key)); !os.IsNotExist(err) {
 		t.Fatalf("logged out session still exists: %v", err)
 	}
 
@@ -178,17 +202,18 @@ func TestUploadAuthenticationLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := app.store.createUploadSession(uploadSession{
-		UserID: "alice", CredentialHash: credentials["alice"].fingerprint(), ExpiresAt: time.Now().Add(-time.Second),
-	})
+	token, err := app.store.createSession(t.Context(), session{
+		UserID: "alice", CredentialHash: credentials["alice"].fingerprint(),
+	}, time.Now().Add(-time.Second))
 	if err != nil {
 		t.Fatal(err)
 	}
-	check(newShare(), &http.Cookie{Name: httpUploadSessionCookie, Value: token}, http.StatusForbidden)
-	if failures := app.store.sweepUploadSessions(t.Context(), time.Now(), app.cfg.grace); failures != 0 {
+	check(newShare(), &http.Cookie{Name: httpSessionCookie, Value: token}, http.StatusForbidden)
+	if failures := app.store.sweep(t.Context(), time.Now(), app.cfg.grace); failures != 0 {
 		t.Fatalf("session sweep failed for %d entries", failures)
 	}
-	if _, err := fs.Stat(app.store.root.FS(), uploadSessionPath(token)); !os.IsNotExist(err) {
+	expiredKey, _ := decodeToken(token)
+	if _, err := fs.Stat(app.store.root.FS(), string(expiredKey)); !os.IsNotExist(err) {
 		t.Fatalf("expired session still exists: %v", err)
 	}
 
@@ -241,9 +266,9 @@ func TestUploadAuthenticationTransport(t *testing.T) {
 				t.Fatalf("login = %d, want 303", response.Code)
 			}
 			cookies := response.Result().Cookies()
-			wantName := "utakata-upload-session"
+			wantName := "utakata-session"
 			if test.secure {
-				wantName = "__Host-utakata-upload-session"
+				wantName = "__Host-utakata-session"
 			}
 			if len(cookies) != 1 || cookies[0].Name != wantName || cookies[0].Secure != test.secure ||
 				cookies[0].Path != "/" || cookies[0].Domain != "" || !cookies[0].HttpOnly {

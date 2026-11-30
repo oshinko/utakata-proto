@@ -23,8 +23,10 @@ import (
 const (
 	metadataName     = "/metadata.json"
 	contentName      = "/content"
-	maxMetadataBytes = 4096
+	maxMetadataBytes = 32 * 1024 // Accommodates JSON escaping of a user ID from the login form.
 	maxPasswordBytes = 256
+	shareSchema      = "share/v0"
+	sessionSchema    = "session/v0"
 )
 
 var (
@@ -32,9 +34,15 @@ var (
 	errFileTooLarge    = errors.New("file exceeds size limit")
 )
 
-type shareKey string
+type storageKey string
 
-func decodeToken(token string) (shareKey, bool) {
+func issueToken() (string, storageKey) {
+	var random [32]byte
+	rand.Read(random[:])
+	return base64.RawURLEncoding.EncodeToString(random[:]), tokenStorageKey(random[:])
+}
+
+func decodeToken(token string) (storageKey, bool) {
 	if len(token) != 43 {
 		return "", false
 	}
@@ -42,17 +50,37 @@ func decodeToken(token string) (shareKey, bool) {
 	if err != nil || len(raw) != 32 {
 		return "", false
 	}
-	return shareKey(hex.EncodeToString(raw)), true
+	return tokenStorageKey(raw), true
+}
+
+func tokenStorageKey(raw []byte) storageKey {
+	digest := sha256.Sum256(raw)
+	return storageKey(hex.EncodeToString(digest[:]))
 }
 
 type metadata struct {
-	SchemaVersion      int       `json:"schemaVersion"`
+	Schema    string    `json:"schema"`
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+func (meta metadata) expired(now time.Time) bool {
+	return !now.Before(meta.ExpiresAt)
+}
+
+type shareMetadata struct {
+	metadata
 	CreatedAt          time.Time `json:"createdAt"`
-	ExpiresAt          time.Time `json:"expiresAt"`
 	Filename           string    `json:"filename"`
 	ContentType        string    `json:"contentType"`
 	Size               int64     `json:"size"`
 	RemovePasswordHash string    `json:"removePasswordHash,omitempty"`
+}
+
+type storedMetadata struct {
+	shareMetadata
+	session
+	// Decode size as a pointer to distinguish a missing field from an empty file.
+	FileSize *int64 `json:"size"`
 }
 
 func validFilename(name string) bool {
@@ -106,7 +134,7 @@ type store struct {
 	root *os.Root
 }
 
-func (s store) saveContent(key shareKey, source io.Reader, maxBytes int64) (int64, error) {
+func (s store) saveContent(key storageKey, source io.Reader, maxBytes int64) (int64, error) {
 	if err := s.root.Mkdir(string(key), 0700); err != nil {
 		return 0, err
 	}
@@ -122,11 +150,16 @@ func (s store) saveContent(key shareKey, source io.Reader, maxBytes int64) (int6
 	return n, errors.Join(copyErr, closeErr)
 }
 
-func (s store) publish(ctx context.Context, key shareKey, meta metadata) error {
+func (s store) publish(ctx context.Context, key storageKey, meta shareMetadata) error {
+	meta.Schema = shareSchema
 	data, err := json.Marshal(meta)
 	if err != nil {
 		return err
 	}
+	return s.writeMetadata(ctx, key, data)
+}
+
+func (s store) writeMetadata(ctx context.Context, key storageKey, data []byte) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -138,39 +171,46 @@ func (s store) publish(ctx context.Context, key shareKey, meta metadata) error {
 	return errors.Join(writeErr, f.Close(), ctx.Err())
 }
 
-func (s store) readMetadata(key shareKey) (metadata, error) {
+func (s store) readMetadata(key storageKey) (storedMetadata, error) {
 	f, err := s.root.Open(string(key) + metadataName)
 	if err != nil {
-		return metadata{}, err
+		return storedMetadata{}, err
 	}
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, maxMetadataBytes+1))
 	if err != nil {
-		return metadata{}, err
+		return storedMetadata{}, err
 	}
-	var meta metadata
-	decoded := struct {
-		*metadata
-		Size *int64 `json:"size"`
-	}{metadata: &meta}
-	if len(data) > maxMetadataBytes || json.Unmarshal(data, &decoded) != nil ||
-		meta.SchemaVersion != 1 || meta.CreatedAt.IsZero() || !meta.ExpiresAt.After(meta.CreatedAt) ||
-		!validFilename(meta.Filename) || decoded.Size == nil || *decoded.Size < 0 {
-		return metadata{}, errInvalidMetadata
+	var meta storedMetadata
+	if len(data) > maxMetadataBytes || json.Unmarshal(data, &meta) != nil || meta.ExpiresAt.IsZero() {
+		return storedMetadata{}, errInvalidMetadata
 	}
-	if _, _, err := mime.ParseMediaType(meta.ContentType); err != nil {
-		return metadata{}, errInvalidMetadata
-	}
-	if meta.RemovePasswordHash != "" {
-		if _, _, ok := passwordDigest(meta.RemovePasswordHash); !ok {
-			return metadata{}, errInvalidMetadata
+	switch meta.Schema {
+	case shareSchema:
+		if meta.CreatedAt.IsZero() || !meta.ExpiresAt.After(meta.CreatedAt) ||
+			!validFilename(meta.Filename) || meta.FileSize == nil || *meta.FileSize < 0 {
+			return storedMetadata{}, errInvalidMetadata
 		}
+		if _, _, err := mime.ParseMediaType(meta.ContentType); err != nil {
+			return storedMetadata{}, errInvalidMetadata
+		}
+		if meta.RemovePasswordHash != "" {
+			if _, _, ok := passwordDigest(meta.RemovePasswordHash); !ok {
+				return storedMetadata{}, errInvalidMetadata
+			}
+		}
+		meta.Size = *meta.FileSize
+	case sessionSchema:
+		if meta.UserID == "" || len(meta.CredentialHash) != sha256.Size*2 {
+			return storedMetadata{}, errInvalidMetadata
+		}
+	default:
+		return storedMetadata{}, errInvalidMetadata
 	}
-	meta.Size = *decoded.Size
 	return meta, nil
 }
 
-func (s store) deleteShare(key shareKey) error {
+func (s store) deleteRecord(key storageKey) error {
 	if err := s.remove(string(key) + metadataName); err != nil {
 		return err
 	}
@@ -215,7 +255,7 @@ func (s store) sweep(ctx context.Context, now time.Time, grace time.Duration) in
 			if _, err := hex.DecodeString(name); err != nil {
 				continue
 			}
-			if err := s.sweepShare(shareKey(name), now, grace); err != nil {
+			if err := s.sweepRecord(storageKey(name), now, grace); err != nil {
 				failures++
 			}
 		}
@@ -229,13 +269,13 @@ func (s store) sweep(ctx context.Context, now time.Time, grace time.Duration) in
 	return failures
 }
 
-func (s store) sweepShare(key shareKey, now time.Time, grace time.Duration) error {
+func (s store) sweepRecord(key storageKey, now time.Time, grace time.Duration) error {
 	meta, err := s.readMetadata(key)
 	if err == nil {
-		if now.Before(meta.ExpiresAt) {
+		if !meta.expired(now) {
 			return nil
 		}
-		return s.deleteShare(key)
+		return s.deleteRecord(key)
 	}
 	if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, errInvalidMetadata) {
 		return err
@@ -271,10 +311,5 @@ func (s store) sweepShare(key shareKey, now time.Time, grace time.Duration) erro
 	if _, err := s.readMetadata(key); !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, errInvalidMetadata) {
 		return err
 	}
-	for _, path := range candidates {
-		if err := s.remove(path); err != nil {
-			return err
-		}
-	}
-	return s.remove(string(key))
+	return s.deleteRecord(key)
 }
