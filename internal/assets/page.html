@@ -31,6 +31,7 @@
     input[type=file] { padding: .5rem; }
     .hint { color: #465952; font-size: .9rem; }
     .action { justify-self: start; display: inline-block; width: fit-content; padding: .6rem 1rem; border: 1px solid transparent; border-radius: .4rem; background: #16443c; color: white; text-decoration: none; cursor: pointer; }
+    .secondary { background: white; color: #16443c; border-color: #8f9e98; }
     .delete { background: white; color: #8d2727; border-color: #8d2727; }
     :focus-visible { outline: 3px solid #287e72; outline-offset: 2px; }
     dl { display: grid; grid-template-columns: max-content 1fr; gap: .4rem 1rem; }
@@ -105,7 +106,7 @@
       </form>
       {{if .CanLogout}}
         <form class="remove" method="post" action="/logout">
-          <button type="submit">ログアウト</button>
+          <button class="action secondary" type="submit">ログアウト</button>
         </form>
       {{end}}
     {{end}}
