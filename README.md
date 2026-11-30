@@ -113,7 +113,7 @@ Compose では、利用者設定ファイルの親ディレクトリを読み取
 | `STORAGE_ROOT` | `data` | 保存先。相対パスは起動時のカレントディレクトリが基準。 |
 | `STORAGE_TYPE` | `filesystem` | 保存方式。指定できる値は `filesystem`。 |
 | `MAX_FILE_SIZE` | `1073741824`（1 GiB） | ファイルのサイズ上限（バイト）。 |
-| `MAX_REQUEST_SIZE` | `1074790400`（1 GiB + 1 MiB） | アップロードの HTTP リクエスト本文全体のサイズ上限（バイト）。 |
+| `UPLOAD_REQUEST_OVERHEAD` | `1048576`（1 MiB） | アップロードフォームの付加データに確保する容量（バイト）。 |
 | `DEFAULT_TTL` | `24h` | アップロード画面を開いてから、入力欄の初期有効期限までの期間。 |
 | `MAX_TTL` | `168h` | 共有の作成日時から有効期限までの最大期間。 |
 | `MAX_CONCURRENT_UPLOADS` | `4` | プロセス全体で同時に処理するアップロード数の上限（正の整数）。枠が埋まると、待機せず `429 Too Many Requests` を返します。 |
@@ -124,7 +124,7 @@ Compose では、利用者設定ファイルの親ディレクトリを読み取
 | `UPLOAD_SESSION_TTL` | `8h` | ログインしてからアップロード用セッションが失効するまでの期間。 |
 | `LOG_LEVEL` | `info` | ログレベル。`debug`、`info`、`warn`、`error` を指定できます。 |
 
-サイズはバイト単位の正の整数、時間は `15m` や `2h` のような正の期間で指定します。`MAX_REQUEST_SIZE` は `MAX_FILE_SIZE` より大きくし、`DEFAULT_TTL` は `MAX_TTL` 以下にします。`GC_GRACE_PERIOD` は `UPLOAD_TIMEOUT` より長い値が必要です。
+サイズはバイト単位の正の整数、時間は `15m` や `2h` のような正の期間で指定します。アップロードの HTTP リクエスト本文全体の上限は `MAX_FILE_SIZE` と `UPLOAD_REQUEST_OVERHEAD` の合計です。`DEFAULT_TTL` は `MAX_TTL` 以下にします。`GC_GRACE_PERIOD` は `UPLOAD_TIMEOUT` より長い値が必要です。
 
 起動例ではアップロードと掃除の既定値を使います。Compose では `MAX_CONCURRENT_UPLOADS`、`UPLOAD_TIMEOUT`、`GC_GRACE_PERIOD`、`UPLOAD_USERS_FILE`、`UPLOAD_SESSION_TTL`、`BASE_URL` をホスト側で指定できます。ほかの設定を渡すには [compose.yaml](compose.yaml) の `environment` に追加します。
 

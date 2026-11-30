@@ -43,12 +43,13 @@ func readSettings() (settings, error) {
 		}
 		cfg.baseURL = u
 	}
+	var requestOverhead int64
 	for _, entry := range []struct {
 		key, fallback string
 		value         *int64
 	}{
 		{"MAX_FILE_SIZE", "1073741824", &cfg.maxFile},
-		{"MAX_REQUEST_SIZE", "1074790400", &cfg.maxRequest},
+		{"UPLOAD_REQUEST_OVERHEAD", "1048576", &requestOverhead},
 	} {
 		value, err := strconv.ParseInt(envDefault(entry.key, entry.fallback), 10, 64)
 		if err != nil || value <= 0 || value == math.MaxInt64 {
@@ -56,6 +57,10 @@ func readSettings() (settings, error) {
 		}
 		*entry.value = value
 	}
+	if cfg.maxFile >= math.MaxInt64-requestOverhead {
+		return cfg, fmt.Errorf("MAX_FILE_SIZE plus UPLOAD_REQUEST_OVERHEAD must be below %d", int64(math.MaxInt64))
+	}
+	cfg.maxRequest = cfg.maxFile + requestOverhead
 	concurrentUploads, err := strconv.Atoi(envDefault("MAX_CONCURRENT_UPLOADS", "4"))
 	if err != nil || concurrentUploads <= 0 {
 		return cfg, errors.New("MAX_CONCURRENT_UPLOADS must be a positive integer")
@@ -77,9 +82,6 @@ func readSettings() (settings, error) {
 			return cfg, fmt.Errorf("%s must be a positive duration such as 15m", entry.key)
 		}
 		*entry.value = value
-	}
-	if cfg.maxRequest <= cfg.maxFile {
-		return cfg, errors.New("MAX_REQUEST_SIZE must exceed MAX_FILE_SIZE to allow form data")
 	}
 	if cfg.defaultTTL > cfg.maxTTL {
 		return cfg, errors.New("DEFAULT_TTL must not exceed MAX_TTL")

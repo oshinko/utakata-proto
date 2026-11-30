@@ -64,7 +64,7 @@ func uploadRequest(t *testing.T, filename, content, password string, expiry time
 }
 
 func TestUploadSettings(t *testing.T) {
-	for _, key := range []string{"MAX_FILE_SIZE", "MAX_REQUEST_SIZE", "MAX_CONCURRENT_UPLOADS", "UPLOAD_TIMEOUT", "GC_GRACE_PERIOD"} {
+	for _, key := range []string{"MAX_FILE_SIZE", "UPLOAD_REQUEST_OVERHEAD", "MAX_CONCURRENT_UPLOADS", "UPLOAD_TIMEOUT", "GC_GRACE_PERIOD"} {
 		t.Setenv(key, "")
 		if err := os.Unsetenv(key); err != nil {
 			t.Fatal(err)
@@ -81,12 +81,17 @@ func TestUploadSettings(t *testing.T) {
 		t.Fatalf("defaults = %d, %v, %v", cfg.maxConcurrentUploads, cfg.uploadTimeout, cfg.grace)
 	}
 
+	t.Setenv("MAX_FILE_SIZE", "4096")
+	t.Setenv("UPLOAD_REQUEST_OVERHEAD", "512")
 	t.Setenv("MAX_CONCURRENT_UPLOADS", "2")
 	t.Setenv("UPLOAD_TIMEOUT", "30m")
 	t.Setenv("GC_GRACE_PERIOD", "3h")
 	cfg, err = readSettings()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if cfg.maxFile != 4096 || cfg.maxRequest != 4608 {
+		t.Fatalf("size overrides = %d, %d, want 4096, 4608", cfg.maxFile, cfg.maxRequest)
 	}
 	if cfg.maxConcurrentUploads != 2 || cfg.uploadTimeout != 30*time.Minute || cfg.grace != 3*time.Hour {
 		t.Fatalf("overrides = %d, %v, %v", cfg.maxConcurrentUploads, cfg.uploadTimeout, cfg.grace)
@@ -95,6 +100,8 @@ func TestUploadSettings(t *testing.T) {
 	for _, tc := range []struct {
 		name, key, value, message string
 	}{
+		{"zero request overhead", "UPLOAD_REQUEST_OVERHEAD", "0", "UPLOAD_REQUEST_OVERHEAD must be a positive byte count"},
+		{"oversized derived request limit", "MAX_FILE_SIZE", "9223372036854775806", "MAX_FILE_SIZE plus UPLOAD_REQUEST_OVERHEAD must be below"},
 		{"zero concurrency", "MAX_CONCURRENT_UPLOADS", "0", "MAX_CONCURRENT_UPLOADS must be a positive integer"},
 		{"negative concurrency", "MAX_CONCURRENT_UPLOADS", "-1", "MAX_CONCURRENT_UPLOADS must be a positive integer"},
 		{"fractional concurrency", "MAX_CONCURRENT_UPLOADS", "1.5", "MAX_CONCURRENT_UPLOADS must be a positive integer"},
