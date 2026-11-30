@@ -176,7 +176,7 @@ type pageData struct {
 	DefaultExpiry, MaxExpiry, Now string
 	MaxFile                       string
 	Filename, Expires             string
-	Size                          int64
+	Size                          string
 	ShareURL, SharePath           string
 	CanDelete                     bool
 	LoginForm, LoginRequired      bool
@@ -191,17 +191,21 @@ func (a *application) render(w http.ResponseWriter, status int, data pageData) {
 	}
 }
 
+func formatByteCount(size int64) string {
+	formatted := strconv.FormatInt(size, 10)
+	for i := len(formatted) - 3; i > 0; i -= 3 {
+		formatted = formatted[:i] + "," + formatted[i:]
+	}
+	return formatted
+}
+
 func (a *application) home(w http.ResponseWriter, r *http.Request) {
 	now := time.Now().UTC()
-	maxFile := strconv.FormatInt(a.cfg.maxFile, 10)
-	for i := len(maxFile) - 3; i > 0; i -= 3 {
-		maxFile = maxFile[:i] + "," + maxFile[i:]
-	}
 	a.render(w, http.StatusOK, pageData{
 		DefaultExpiry: now.Add(a.cfg.defaultTTL).Format(expiryInputLayout),
 		MaxExpiry:     now.Add(a.cfg.maxTTL).Format(expiryInputLayout),
 		Now:           now.Format(expiryInputLayout),
-		MaxFile:       maxFile,
+		MaxFile:       formatByteCount(a.cfg.maxFile),
 		CanLogout:     a.cfg.uploadUsersFile != "",
 	})
 }
@@ -391,7 +395,7 @@ func (a *application) view(w http.ResponseWriter, r *http.Request) {
 	}
 	origin.Path = sharePath
 	a.render(w, http.StatusOK, pageData{
-		Filename: meta.Filename, Size: meta.Size, Expires: meta.ExpiresAt.Format(time.RFC3339Nano),
+		Filename: meta.Filename, Size: formatByteCount(meta.Size), Expires: meta.ExpiresAt.Format(time.RFC3339Nano),
 		SharePath: sharePath, ShareURL: origin.String(), CanDelete: meta.RemovePasswordHash != "",
 	})
 }

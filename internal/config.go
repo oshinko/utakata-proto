@@ -47,8 +47,8 @@ func readSettings() (settings, error) {
 		key, fallback string
 		value         *int64
 	}{
-		{"MAX_FILE_SIZE", "33554432", &cfg.maxFile},
-		{"MAX_REQUEST_SIZE", "34603008", &cfg.maxRequest},
+		{"MAX_FILE_SIZE", "1073741824", &cfg.maxFile},
+		{"MAX_REQUEST_SIZE", "1074790400", &cfg.maxRequest},
 	} {
 		value, err := strconv.ParseInt(envDefault(entry.key, entry.fallback), 10, 64)
 		if err != nil || value <= 0 || value == math.MaxInt64 {

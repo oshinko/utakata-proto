@@ -64,7 +64,7 @@ func uploadRequest(t *testing.T, filename, content, password string, expiry time
 }
 
 func TestUploadSettings(t *testing.T) {
-	for _, key := range []string{"MAX_CONCURRENT_UPLOADS", "UPLOAD_TIMEOUT", "GC_GRACE_PERIOD"} {
+	for _, key := range []string{"MAX_FILE_SIZE", "MAX_REQUEST_SIZE", "MAX_CONCURRENT_UPLOADS", "UPLOAD_TIMEOUT", "GC_GRACE_PERIOD"} {
 		t.Setenv(key, "")
 		if err := os.Unsetenv(key); err != nil {
 			t.Fatal(err)
@@ -73,6 +73,9 @@ func TestUploadSettings(t *testing.T) {
 	cfg, err := readSettings()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if cfg.maxFile != 1073741824 || cfg.maxRequest != 1074790400 {
+		t.Fatalf("size defaults = %d, %d, want 1073741824, 1074790400", cfg.maxFile, cfg.maxRequest)
 	}
 	if cfg.maxConcurrentUploads != 4 || cfg.uploadTimeout != 15*time.Minute || cfg.grace != 2*time.Hour {
 		t.Fatalf("defaults = %d, %v, %v", cfg.maxConcurrentUploads, cfg.uploadTimeout, cfg.grace)
@@ -195,7 +198,8 @@ func TestShareLifecycleThroughHTTP(t *testing.T) {
 	app := testApp(t)
 	handler := app.routes()
 	const filename = "日本語 <example>.html"
-	const content = "<html>example</html>"
+	const htmlContent = "<html>example</html>"
+	content := htmlContent + strings.Repeat(" ", 1024-len(htmlContent))
 	const password = "a漢12"
 	expiry := time.Now().Add(time.Hour).In(time.FixedZone("JST", 9*60*60)).Truncate(time.Second)
 
@@ -221,12 +225,16 @@ func TestShareLifecycleThroughHTTP(t *testing.T) {
 		!strings.Contains(view.Body.String(), `datetime="`+expiry.UTC().Format(time.RFC3339)+`"`) {
 		t.Fatalf("share page = %d or filename was not escaped", view.Code)
 	}
+	if !strings.Contains(view.Body.String(), "<dd>1,024 バイト</dd>") {
+		t.Fatal("share page did not format the file size with a thousands separator")
+	}
 	download := httptest.NewRecorder()
 	handler.ServeHTTP(download, httptest.NewRequest(http.MethodGet, share+"/download", nil))
 	disposition, fields, err := mime.ParseMediaType(download.Header().Get("Content-Disposition"))
 	if download.Code != http.StatusOK || download.Body.String() != content || err != nil ||
 		disposition != "attachment" || fields["filename"] != filename ||
-		download.Header().Get("X-Content-Type-Options") != "nosniff" {
+		download.Header().Get("X-Content-Type-Options") != "nosniff" ||
+		download.Header().Get("Content-Length") != "1024" {
 		t.Fatalf("download response did not preserve the file as an attachment: %d", download.Code)
 	}
 

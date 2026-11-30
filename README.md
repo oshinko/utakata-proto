@@ -112,8 +112,8 @@ Compose では、利用者設定ファイルの親ディレクトリを読み取
 | `BASE_URL` | 未指定 | 共有 URL の HTTP(S) オリジン（例 `https://share.example.com`）。未指定時は、受信したリクエストの `Host` と TLS の有無で決まります。 |
 | `STORAGE_ROOT` | `data` | 保存先。相対パスは起動時のカレントディレクトリが基準。 |
 | `STORAGE_TYPE` | `filesystem` | 保存方式。指定できる値は `filesystem`。 |
-| `MAX_FILE_SIZE` | `33554432`（32 MiB） | ファイルのサイズ上限（バイト）。 |
-| `MAX_REQUEST_SIZE` | `34603008`（33 MiB） | アップロードの HTTP リクエスト本文全体のサイズ上限（バイト）。 |
+| `MAX_FILE_SIZE` | `1073741824`（1 GiB） | ファイルのサイズ上限（バイト）。 |
+| `MAX_REQUEST_SIZE` | `1074790400`（1 GiB + 1 MiB） | アップロードの HTTP リクエスト本文全体のサイズ上限（バイト）。 |
 | `DEFAULT_TTL` | `24h` | アップロード画面を開いてから、入力欄の初期有効期限までの期間。 |
 | `MAX_TTL` | `168h` | 共有の作成日時から有効期限までの最大期間。 |
 | `MAX_CONCURRENT_UPLOADS` | `4` | プロセス全体で同時に処理するアップロード数の上限（正の整数）。枠が埋まると、待機せず `429 Too Many Requests` を返します。 |
