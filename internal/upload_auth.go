@@ -6,16 +6,22 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
-	"net"
 	"net/http"
-	"net/netip"
-	"net/url"
 	"os"
-	"strings"
 	"time"
 )
 
-const uploadSessionCookie = "utakata_upload_session"
+const (
+	secureUploadSessionCookie = "__Host-utakata-upload-session"
+	httpUploadSessionCookie   = "utakata-upload-session"
+)
+
+func uploadSessionCookieName(secure bool) string {
+	if secure {
+		return secureUploadSessionCookie
+	}
+	return httpUploadSessionCookie
+}
 
 type uploadCredential struct {
 	encoded      string
@@ -47,31 +53,12 @@ func (a *application) readUploadUsers() (map[string]uploadCredential, error) {
 	return users, nil
 }
 
-func (a *application) uploadTransport(w http.ResponseWriter, r *http.Request) (secure, allowed bool) {
-	if r.TLS != nil {
-		return true, true
-	}
+func requestIsHTTPS(r *http.Request) bool {
 	// The reverse proxy must overwrite this header, and the backend must be private.
-	if r.Header.Get("X-Forwarded-Proto") == "https" {
-		return true, true
-	}
-	peer, _, err := net.SplitHostPort(r.RemoteAddr)
-	remote, parseErr := netip.ParseAddr(peer)
-	host := (&url.URL{Host: r.Host}).Hostname()
-	address, _ := netip.ParseAddr(host)
-	if err == nil && parseErr == nil && remote.Unmap().IsLoopback() &&
-		(strings.EqualFold(host, "localhost") || address.Unmap().IsLoopback()) {
-		return false, true
-	}
-	a.render(w, http.StatusForbidden, pageData{Message: "アップロード認証で HTTPS を確認できませんでした。リバースプロキシを使用している場合は、転送設定を確認してください。"})
-	return false, false
+	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
 }
 
 func (a *application) login(w http.ResponseWriter, r *http.Request) {
-	secure, allowed := a.uploadTransport(w, r)
-	if !allowed {
-		return
-	}
 	if r.Method != http.MethodPost {
 		a.render(w, http.StatusOK, pageData{LoginForm: true})
 		return
@@ -100,11 +87,13 @@ func (a *application) login(w http.ResponseWriter, r *http.Request) {
 		a.render(w, http.StatusForbidden, pageData{LoginForm: true, Message: "利用者 ID またはパスワードが正しくありません。"})
 		return
 	}
-	a.startUploadSession(w, r, id, credential.fingerprint(), secure)
+	a.startUploadSession(w, r, id, credential.fingerprint())
 }
 
-func (a *application) startUploadSession(w http.ResponseWriter, r *http.Request, id, credentialHash string, secure bool) {
-	if cookie, err := r.Cookie(uploadSessionCookie); err == nil && len(cookie.Value) == 43 {
+func (a *application) startUploadSession(w http.ResponseWriter, r *http.Request, id, credentialHash string) {
+	secure := requestIsHTTPS(r)
+	name := uploadSessionCookieName(secure)
+	if cookie, err := r.Cookie(name); err == nil && len(cookie.Value) == 43 {
 		if err := a.store.remove(uploadSessionPath(cookie.Value)); err != nil {
 			a.uploadAuthUnavailable(w)
 			return
@@ -120,7 +109,7 @@ func (a *application) startUploadSession(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name: uploadSessionCookie, Value: token, Path: "/", Expires: session.ExpiresAt,
+		Name: name, Value: token, Path: "/", Expires: session.ExpiresAt,
 		Secure: secure, HttpOnly: true, SameSite: http.SameSiteLaxMode,
 	})
 	http.Redirect(w, r, "/", http.StatusSeeOther)
@@ -128,10 +117,7 @@ func (a *application) startUploadSession(w http.ResponseWriter, r *http.Request,
 
 func (a *application) requireUploadSession(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, allowed := a.uploadTransport(w, r); !allowed {
-			return
-		}
-		cookie, err := r.Cookie(uploadSessionCookie)
+		cookie, err := r.Cookie(uploadSessionCookieName(requestIsHTTPS(r)))
 		if err != nil || len(cookie.Value) != 43 {
 			a.requireUploadLogin(w, r)
 			return
@@ -172,18 +158,16 @@ func (a *application) requireUploadLogin(w http.ResponseWriter, r *http.Request)
 }
 
 func (a *application) logout(w http.ResponseWriter, r *http.Request) {
-	secure, allowed := a.uploadTransport(w, r)
-	if !allowed {
-		return
-	}
-	if cookie, err := r.Cookie(uploadSessionCookie); err == nil && len(cookie.Value) == 43 {
+	secure := requestIsHTTPS(r)
+	name := uploadSessionCookieName(secure)
+	if cookie, err := r.Cookie(name); err == nil && len(cookie.Value) == 43 {
 		if err := a.store.remove(uploadSessionPath(cookie.Value)); err != nil {
 			a.uploadAuthUnavailable(w)
 			return
 		}
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name: uploadSessionCookie, Path: "/", MaxAge: -1,
+		Name: name, Path: "/", MaxAge: -1,
 		Secure: secure, HttpOnly: true, SameSite: http.SameSiteLaxMode,
 	})
 	http.Redirect(w, r, "/", http.StatusSeeOther)

@@ -124,7 +124,7 @@ func TestUploadAuthenticationLifecycle(t *testing.T) {
 		t.Helper()
 		response := check(login(id, password), nil, http.StatusSeeOther)
 		cookies := response.Result().Cookies()
-		if response.Header().Get("Location") != "/" || len(cookies) != 1 || cookies[0].Name != uploadSessionCookie ||
+		if response.Header().Get("Location") != "/" || len(cookies) != 1 || cookies[0].Name != httpUploadSessionCookie ||
 			!cookies[0].HttpOnly || cookies[0].Secure || cookies[0].SameSite != http.SameSiteLaxMode ||
 			time.Until(cookies[0].Expires) < 7*time.Hour {
 			t.Fatal("login did not return the expected redirect and session cookie")
@@ -166,7 +166,7 @@ func TestUploadAuthenticationLifecycle(t *testing.T) {
 	check(getHome(), alice, http.StatusOK)
 
 	removed := check(httptest.NewRequest(http.MethodPost, "/logout", nil), alice, http.StatusSeeOther).Result().Cookies()
-	if len(removed) != 1 || removed[0].Name != uploadSessionCookie || removed[0].MaxAge >= 0 {
+	if len(removed) != 1 || removed[0].Name != httpUploadSessionCookie || removed[0].MaxAge >= 0 {
 		t.Fatal("logout did not clear the browser cookie")
 	}
 	check(newShare(), alice, http.StatusForbidden)
@@ -184,7 +184,7 @@ func TestUploadAuthenticationLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	check(newShare(), &http.Cookie{Name: uploadSessionCookie, Value: token}, http.StatusForbidden)
+	check(newShare(), &http.Cookie{Name: httpUploadSessionCookie, Value: token}, http.StatusForbidden)
 	if failures := app.store.sweepUploadSessions(t.Context(), time.Now(), app.cfg.grace); failures != 0 {
 		t.Fatalf("session sweep failed for %d entries", failures)
 	}
@@ -219,16 +219,14 @@ func TestUploadAuthenticationTransport(t *testing.T) {
 	for _, test := range []struct {
 		name, target, peer, forwardedProto string
 		baseURL                            *url.URL
-		status                             int
 		secure                             bool
 	}{
-		{"direct TLS", "https://share.example/login", "192.0.2.1:1", "", nil, http.StatusSeeOther, true},
-		{"TLS proxy without BASE_URL", "http://share.example/login", "192.0.2.1:1", "https", nil, http.StatusSeeOther, true},
-		{"TLS proxy with a different BASE_URL host", "http://backend.example:8080/login", "192.0.2.1:1", "https", publicURL, http.StatusSeeOther, true},
-		{"proxy without TLS", "http://share.example/login", "192.0.2.1:1", "http", publicURL, http.StatusForbidden, false},
-		{"proxy without a forwarded header", "http://share.example/login", "192.0.2.1:1", "", publicURL, http.StatusForbidden, false},
-		{"nonlocal HTTP", "http://localhost/login", "192.0.2.1:1", "", nil, http.StatusForbidden, false},
-		{"local HTTP", "http://127.0.0.1/login", "127.0.0.1:1", "", nil, http.StatusSeeOther, false},
+		{"direct TLS", "https://share.example/login", "192.0.2.1:1", "", nil, true},
+		{"TLS proxy without BASE_URL", "http://share.example/login", "192.0.2.1:1", "https", nil, true},
+		{"TLS proxy with a different BASE_URL host", "http://backend.example:8080/login", "192.0.2.1:1", "https", publicURL, true},
+		{"proxy without TLS", "http://share.example/login", "192.0.2.1:1", "http", publicURL, false},
+		{"nonlocal HTTP", "http://share.example/login", "192.0.2.1:1", "", nil, false},
+		{"local HTTP", "http://127.0.0.1/login", "127.0.0.1:1", "", nil, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			app.cfg.baseURL = test.baseURL
@@ -239,15 +237,36 @@ func TestUploadAuthenticationTransport(t *testing.T) {
 			request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, request)
-			if response.Code != test.status {
-				t.Fatalf("login = %d, want %d", response.Code, test.status)
+			if response.Code != http.StatusSeeOther {
+				t.Fatalf("login = %d, want 303", response.Code)
 			}
 			cookies := response.Result().Cookies()
-			if test.status == http.StatusSeeOther && (len(cookies) != 1 || cookies[0].Secure != test.secure) {
-				t.Fatal("unexpected Secure cookie attribute")
+			wantName := "utakata-upload-session"
+			if test.secure {
+				wantName = "__Host-utakata-upload-session"
 			}
-			if test.status != http.StatusSeeOther && len(cookies) != 0 {
-				t.Fatal("a refused request returned a session")
+			if len(cookies) != 1 || cookies[0].Name != wantName || cookies[0].Secure != test.secure ||
+				cookies[0].Path != "/" || cookies[0].Domain != "" || !cookies[0].HttpOnly {
+				t.Fatal("unexpected session cookie")
+			}
+
+			sendWithCookie := func(method, path string) *httptest.ResponseRecorder {
+				req := httptest.NewRequest(method, request.URL.Scheme+"://"+request.Host+path, nil)
+				req.RemoteAddr = test.peer
+				req.Header.Set("X-Forwarded-Proto", test.forwardedProto)
+				req.AddCookie(cookies[0])
+				rec := httptest.NewRecorder()
+				handler.ServeHTTP(rec, req)
+				return rec
+			}
+			if home := sendWithCookie(http.MethodGet, "/"); home.Code != http.StatusOK {
+				t.Fatalf("current cookie was not accepted: %d", home.Code)
+			}
+			logout := sendWithCookie(http.MethodPost, "/logout")
+			expired := logout.Result().Cookies()
+			if logout.Code != http.StatusSeeOther || len(expired) != 1 || expired[0].Name != wantName ||
+				expired[0].Path != "/" || expired[0].Secure != test.secure || expired[0].MaxAge >= 0 {
+				t.Fatal("logout did not clear the current cookie")
 			}
 		})
 	}

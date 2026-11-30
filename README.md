@@ -98,7 +98,9 @@ sudo systemctl enable --now utakata.service
 
 利用者を削除したり、パスワードを作り直したりする場合は、更新済みの設定ファイルに置き換えます。再起動は不要です。削除またはハッシュを変更した利用者のセッションは、次のアクセスから使えなくなります。ファイルを読み取れないか解析できない間は、ログインとアップロードを拒否します。発行済みの共有 URL は引き続き使えます。
 
-セッションは `STORAGE_ROOT` 内に保存するため、同じ保存先で再起動すれば期限まで使えます。公開環境では、HTTPS を終端するリバースプロキシにだけ Utakata の待受ポートへの接続を許可してください。プロキシは `X-Forwarded-Proto` を実際の接続方式で上書きします。Utakata は `X-Forwarded-Proto: https` を受け取ると HTTPS 経由と判定し、セッション Cookie に `Secure` を付けます。ローカル確認用の HTTP は、ループバックからの接続かつローカルのホスト名・アドレスに限り利用できます。
+セッションは `STORAGE_ROOT` 内に保存するため、同じ保存先で再起動すれば期限まで使えます。公開環境では、HTTPS を終端するリバースプロキシにだけ Utakata の待受ポートへの接続を許可してください。プロキシは `X-Forwarded-Proto` を実際の接続方式で上書きします。Utakata は `X-Forwarded-Proto: https` を受け取ると HTTPS 経由と判定し、セッション Cookie に `Secure` を付けます。
+
+セッション Cookie の名前は、HTTPS では `__Host-utakata-upload-session`、HTTP では `utakata-upload-session` です。
 
 Compose では、利用者設定ファイルの親ディレクトリを読み取り専用でマウントし、`UPLOAD_USERS_FILE` にコンテナ内のパスを指定します。コンテナの実行ユーザーが設定ファイルを読み取れるようにしてください。
 
