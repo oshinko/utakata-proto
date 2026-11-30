@@ -2,17 +2,39 @@
 
 Utakata（泡沫）は、アカウント登録不要で、一時的なファイル共有が可能なセルフホスト型サービスです。
 
-## 設計原則
-
 | 原則 | 方針 |
 | --- | --- |
-| Accountless | 共有 URL を知っていればログインせずに閲覧・ダウンロードできます。URL は秘密情報として扱います。アップロードには認証を設定できます。 |
+| Accountless | 共有 URL を知っていればログインせずに閲覧・ダウンロードできます。 |
 | Database-less | ファイルとメタデータをファイルシステムに保存し、独立したデータベースなしで動作します。 |
 | Ephemeral | すべての共有に有効期限があり、期限に達した時点で新規アクセスを止めます。 |
-| Hard Delete | 期限切れや手動削除の対象は保存先から物理削除します。削除した共有は復元できません。 |
+| Hard Delete | 期限切れや手動削除時は保存先から物理削除します。 |
 | Single Binary | Web UI を含むアプリケーション全体を単一の実行ファイルとして配布できます。 |
+| Minimal Dependencies | Go の標準ライブラリを優先し、外部依存を必要最小限に抑えます。 |
 
-機能の拡充より設計原則の維持を優先します。技術設計では Go の標準ライブラリを優先し、外部依存を必要最小限に抑えます。
+## Quickstart
+
+[環境に応じたバイナリ](https://github.com/oshinko/utakata-proto/releases/latest)を入手してください。
+
+Linux の場合、次の手順でサーバーが起動できます。
+
+```sh
+arch=amd64
+binary="utakata-linux-$arch"
+curl -fL -o utakata "https://github.com/oshinko/utakata-proto/releases/latest/download/$binary"
+chmod +x utakata
+./utakata
+```
+
+Docker の場合、バイナリの入手は不要です。
+
+```sh
+docker run \
+  --rm \
+  --name utakata \
+  -p 127.0.0.1:8080:8080 \
+  -v utakata_data:/data \
+  osh1nko/utakata:latest
+```
 
 ## 起動
 
