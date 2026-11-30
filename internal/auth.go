@@ -92,7 +92,7 @@ func (a *application) login(w http.ResponseWriter, r *http.Request) {
 	id := r.PostForm.Get("userId")
 	credential, ok := users[id]
 	if !ok || !verifyPassword(r.PostForm.Get("password"), credential.salt, credential.digest) {
-		a.render(w, http.StatusForbidden, pageData{LoginForm: true, Message: "利用者 ID またはパスワードが正しくありません。"})
+		a.render(w, http.StatusForbidden, pageData{LoginForm: true, Message: "ID またはパスワードが正しくありません。"})
 		return
 	}
 	a.startSession(w, r, id, credential.fingerprint())
