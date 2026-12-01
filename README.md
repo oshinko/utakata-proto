@@ -1,6 +1,6 @@
-# Utakata
+# 泡沫 - Utakata
 
-Utakata（泡沫）は、アカウント登録不要で、一時的なファイル共有が可能なセルフホスト型サービスです。
+Utakata は、アカウント登録不要で、一時的なファイル共有が可能なセルフホスト型サービスです。
 
 | 原則 | 方針 |
 | --- | --- |
@@ -55,7 +55,7 @@ docker compose up -d
 Go 1.27.4 以上が必要です。リポジトリのルートで以下を実行してください。
 
 ```sh
-export LISTEN_ADDR='127.0.0.1:8080'
+export LISTEN_ADDR="127.0.0.1:8080"
 go run .
 ```
 
@@ -98,7 +98,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now utakata.service
 ```
 
-この例では `http://127.0.0.1:8080` で待ち受けます。systemd が実行ユーザーと保存先の `/var/lib/utakata` を用意します。環境変数を変更する場合は、`sudo systemctl edit utakata.service` で `[Service]` の設定を上書きし、サービスを再起動します。
+この例では、Utakata がすべてのネットワークインターフェースのポート 8080 で待ち受けます。同じホストからアクセスするには、ブラウザーで `http://127.0.0.1:8080` を開きます。systemd が実行ユーザーと保存先の `/var/lib/utakata` を用意します。環境変数を変更する場合は、`sudo systemctl edit utakata.service` で `[Service]` の設定を上書きし、サービスを再起動します。
 
 ## 運用
 
@@ -154,12 +154,12 @@ Compose では、アップロードユーザー設定ファイルの親ディレ
 
 起動例ではアップロードと掃除の既定値を使います。Compose では `APP_NAME`、`MAX_CONCURRENT_UPLOADS`、`UPLOAD_TIMEOUT`、`GC_GRACE_PERIOD`、`USERS_FILE`、`SESSION_TTL`、`BASE_URL` をホスト側で指定できます。ほかの設定を渡すには [compose.yaml](compose.yaml) の `environment` に追加します。
 
-## GitHub Releases で配布する
+## リリースと配布
 
 リリースタグには `vX.Y.Z` 形式を使います。プレリリースでは `vX.Y.Z-rc.1` のようなサフィックス付きの形式も使えます。先頭の `v` を除いたバージョンを `<version>` に指定し、配布するコミットにタグを付けて GitHub に push します。
 
 ```sh
-version='<version>'
+version="<version>"
 git tag "v$version"
 git push origin "v$version"
 ```
@@ -176,7 +176,7 @@ Linux や macOS では、ダウンロードしたファイルに `chmod +x utaka
 
 実行ファイルに `--version` を付けると、ビルド時に埋め込まれたバージョンを表示します。配布バイナリとコンテナイメージでは Release タグの先頭の `v` を除いた値を表示し、バージョンを指定しないローカルビルドでは `dev` を表示します。
 
-### コンテナイメージを使う
+### コンテナイメージの配布
 
 Release を手動で公開すると、**Publish container image** が Linux amd64・arm64 のイメージを Docker Hub に配布します。配布に成功すると、対応アーキテクチャと取得コマンドがリリースノートに追記されます。イメージタグには、Release タグの先頭の `v` を除いたバージョンと、GitHub Actions の実行番号・短縮コミット SHA を含む `<version>-gh<run-number>.g<short-sha>` 形式の追加タグを使います。完全なコミット SHA はイメージの OCI ラベルで確認できます。
 
@@ -187,12 +187,8 @@ Release を手動で公開すると、**Publish container image** が Linux amd6
 起動するには、配布済みのイメージタグを `<version>` に指定します。
 
 ```sh
-version='<version>'
+version="<version>"
 docker run -d --name utakata \
   -p 127.0.0.1:8080:8080 -v utakata_data:/data \
-  osh1nko/utakata-proto:"$version"
+  "osh1nko/utakata-proto:$version"
 ```
-
-## ライセンス
-
-[MIT License](LICENSE)
