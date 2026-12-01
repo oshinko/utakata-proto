@@ -87,7 +87,7 @@ DynamicUser=yes
 StateDirectory=utakata
 StateDirectoryMode=0700
 Environment=LISTEN_ADDR=:8080
-Environment=STORAGE_ROOT=/var/lib/utakata
+Environment=DATA_DIR=/var/lib/utakata
 ExecStart=/usr/local/bin/utakata
 Restart=on-failure
 
@@ -102,9 +102,9 @@ sudo systemctl enable --now utakata.service
 
 ## 運用
 
-共有データは、Utakata から読み書きできるファイルシステム上の `STORAGE_ROOT` に保存します。永続ストレージの選択とマウントは運用環境で行い、保存先を Web から直接公開しないでください。Utakata は HTTP で待ち受けます。HTTPS で公開する場合はリバースプロキシで TLS を終端します。表示する共有 URL のオリジンは `BASE_URL` で指定できます。
+共有データは、Utakata から読み書きできるファイルシステム上の `DATA_DIR` に保存します。永続ストレージの選択とマウントは運用環境で行い、保存先を Web から直接公開しないでください。Utakata は HTTP で待ち受けます。HTTPS で公開する場合はリバースプロキシで TLS を終端します。表示する共有 URL のオリジンは `BASE_URL` で指定できます。
 
-共有とセッションのトークンは、32バイトの乱数をパディングなしの Base64URL にした43文字です。`STORAGE_ROOT` 直下に、その32バイトの SHA-256 を小文字の16進数にした名前でディレクトリを作ります。`metadata.json` の `schema` は共有が `share/v0`、セッションが `session/v0` です。共有だけが実データを `content` に保存し、どちらも `expiresAt` に基づいて掃除します。
+共有 URL のパスには共有トークンを、セッション Cookie の値にはセッショントークンを使います。どちらも発行ごとに生成した32バイトの乱数をパディングなしの Base64URL にした43文字です。`DATA_DIR` 直下に、その32バイトの SHA-256 を小文字の16進数にした名前でディレクトリを作ります。`metadata.json` の `schema` は共有が `share/v0`、セッションが `session/v0` です。共有だけが実データを `content` に保存し、どちらも `expiresAt` に基づいて掃除します。
 
 ダウンロードは添付ファイルとして配信します。共有 URL の漏えいを防ぐため、アクセス時に参照元 URL の送信を抑え、Utakata 本体のログに Token や削除パスワードを記録しません。リバースプロキシを使う場合は、アクセスログの設定によって Token を含むリクエストパスが記録されることがあります。匿名利用による負荷を抑えるため、アップロードの頻度と同時実行数、削除の試行回数に上限を設けます。
 
@@ -122,7 +122,7 @@ sudo systemctl enable --now utakata.service
 
 アップロードユーザーを削除したり、パスワードを作り直したりする場合は、更新済みの設定ファイルに置き換えます。再起動は不要です。削除またはハッシュを変更したアップロードユーザーのセッションは、次のアクセスから使えなくなります。ファイルを読み取れないか解析できない間は、ログインとアップロードを拒否します。発行済みの共有 URL は引き続き使えます。
 
-セッションは `STORAGE_ROOT` 内に保存するため、同じ保存先で再起動すれば期限まで使えます。公開環境では、HTTPS を終端するリバースプロキシにだけ Utakata の待受ポートへの接続を許可してください。プロキシは `X-Forwarded-Proto` を実際の接続方式で上書きします。Utakata は `X-Forwarded-Proto: https` を受け取ると HTTPS 経由と判定し、セッション Cookie に `Secure` を付けます。
+セッションは `DATA_DIR` 内に保存するため、同じ保存先で再起動すれば期限まで使えます。公開環境では、HTTPS を終端するリバースプロキシにだけ Utakata の待受ポートへの接続を許可してください。プロキシは `X-Forwarded-Proto` を実際の接続方式で上書きします。Utakata は `X-Forwarded-Proto: https` を受け取ると HTTPS 経由と判定し、セッション Cookie に `Secure` を付けます。
 
 セッション Cookie の名前は、HTTPS では `__Host-utakata-session`、HTTP では `utakata-session` です。
 
@@ -137,8 +137,7 @@ Compose では、アップロードユーザー設定ファイルの親ディレ
 | `APP_NAME` | `Utakata` | ブラウザーのタブと画面上部に表示するサービス名。空欄の場合は既定値を使います。 |
 | `LISTEN_ADDR` | `:8080` | HTTP の待受アドレス。ローカル接続に限定する例は `127.0.0.1:8080`。 |
 | `BASE_URL` | 未指定 | 共有 URL の HTTP(S) オリジン（例 `https://share.example.com`）。未指定時は、受信したリクエストの `Host` と TLS の有無で決まります。 |
-| `STORAGE_ROOT` | `data` | 保存先。相対パスは起動時のカレントディレクトリが基準。 |
-| `STORAGE_TYPE` | `filesystem` | 保存方式。指定できる値は `filesystem`。 |
+| `DATA_DIR` | `data` | 共有データとセッションの保存先ディレクトリ。相対パスは起動時のカレントディレクトリが基準。 |
 | `MAX_FILE_SIZE` | `1073741824`（1 GiB） | ファイルのサイズ上限（バイト）。 |
 | `UPLOAD_REQUEST_OVERHEAD` | `1048576`（1 MiB） | アップロードフォームの付加データに確保する容量（バイト）。 |
 | `DEFAULT_TTL` | `24h` | アップロード画面を開いてから、入力欄の初期有効期限までの期間。 |

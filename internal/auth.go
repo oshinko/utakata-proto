@@ -23,7 +23,7 @@ func sessionCookieName(secure bool) string {
 	return httpSessionCookie
 }
 
-func sessionPath(r *http.Request, cookieName string) (storageKey, bool) {
+func sessionKey(r *http.Request, cookieName string) (storageKey, bool) {
 	cookie, err := r.Cookie(cookieName)
 	if err != nil {
 		return "", false
@@ -106,13 +106,13 @@ func (a *application) startSession(w http.ResponseWriter, r *http.Request, id, c
 		return
 	}
 	expiresAt := time.Now().UTC().Add(a.cfg.uploadSessionTTL)
-	token, err := a.store.createSession(r.Context(), session{UserID: id, CredentialHash: credentialHash}, expiresAt)
+	sessionToken, err := a.store.createSession(r.Context(), session{UserID: id, CredentialHash: credentialHash}, expiresAt)
 	if err != nil {
 		a.uploadAuthUnavailable(w)
 		return
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name: name, Value: token, Path: "/", Expires: expiresAt,
+		Name: name, Value: sessionToken, Path: "/", Expires: expiresAt,
 		Secure: secure, HttpOnly: true, SameSite: http.SameSiteLaxMode,
 	})
 	http.Redirect(w, r, "/", http.StatusSeeOther)
@@ -120,7 +120,7 @@ func (a *application) startSession(w http.ResponseWriter, r *http.Request, id, c
 
 func (a *application) requireSession(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		key, valid := sessionPath(r, sessionCookieName(requestIsHTTPS(r)))
+		key, valid := sessionKey(r, sessionCookieName(requestIsHTTPS(r)))
 		if !valid {
 			a.requireUploadLogin(w, r)
 			return
@@ -175,7 +175,7 @@ func (a *application) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *application) endSession(r *http.Request, name string) error {
-	key, valid := sessionPath(r, name)
+	key, valid := sessionKey(r, name)
 	if !valid {
 		return nil
 	}

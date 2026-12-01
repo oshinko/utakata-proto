@@ -39,10 +39,10 @@ func Run() error {
 		return err
 	}
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: cfg.logLevel}))
-	if err := os.MkdirAll(cfg.root, 0700); err != nil {
+	if err := os.MkdirAll(cfg.dataDir, 0700); err != nil {
 		return err
 	}
-	root, err := os.OpenRoot(cfg.root)
+	root, err := os.OpenRoot(cfg.dataDir)
 	if err != nil {
 		return err
 	}
@@ -106,8 +106,8 @@ type application struct {
 	deletionRate rateLimit
 }
 
-func newApplication(cfg settings, storage store, logger *slog.Logger) *application {
-	return &application{cfg: cfg, store: storage, log: logger, uploadSlots: make(chan struct{}, cfg.maxConcurrentUploads)}
+func newApplication(cfg settings, store store, logger *slog.Logger) *application {
+	return &application{cfg: cfg, store: store, log: logger, uploadSlots: make(chan struct{}, cfg.maxConcurrentUploads)}
 }
 
 type rateLimit struct {
@@ -231,7 +231,7 @@ func (a *application) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, shareKey := issueToken()
+	shareToken, shareKey := issueToken()
 	var meta shareMetadata
 	fields := make(map[string]string, 2)
 	for {
@@ -331,7 +331,7 @@ func (a *application) upload(w http.ResponseWriter, r *http.Request) {
 		a.uploadError(w, ctx, err)
 		return
 	}
-	http.Redirect(w, r, "/"+token, http.StatusSeeOther)
+	http.Redirect(w, r, "/"+shareToken, http.StatusSeeOther)
 }
 
 func (a *application) uploadError(w http.ResponseWriter, ctx context.Context, err error) {

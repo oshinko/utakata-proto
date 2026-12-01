@@ -13,7 +13,7 @@ import (
 )
 
 type settings struct {
-	addr, root           string
+	addr, dataDir        string
 	appName              string
 	baseURL              *url.URL
 	maxFile, maxRequest  int64
@@ -29,15 +29,12 @@ type settings struct {
 func readSettings() (settings, error) {
 	cfg := settings{
 		addr:            envDefault("LISTEN_ADDR", ":8080"),
-		root:            envDefault("STORAGE_ROOT", "data"),
+		dataDir:         envDefault("DATA_DIR", "data"),
 		appName:         strings.TrimSpace(os.Getenv("APP_NAME")),
 		uploadUsersFile: os.Getenv("UPLOAD_USERS_FILE"),
 	}
 	if cfg.appName == "" {
 		cfg.appName = "Utakata"
-	}
-	if envDefault("STORAGE_TYPE", "filesystem") != "filesystem" {
-		return cfg, errors.New("STORAGE_TYPE must be filesystem")
 	}
 	if value := os.Getenv("BASE_URL"); value != "" {
 		u, err := url.Parse(value)

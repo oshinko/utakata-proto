@@ -13,7 +13,7 @@ COPY --from=build /usr/local/go/LICENSE /usr/share/licenses/go/LICENSE
 COPY --from=build /src/LICENSE /usr/share/licenses/utakata/LICENSE
 
 ENV LISTEN_ADDR=:8080 \
-    STORAGE_ROOT=/data
+    DATA_DIR=/data
 EXPOSE 8080
 USER 10001:10001
 ENTRYPOINT ["/usr/local/bin/utakata"]
