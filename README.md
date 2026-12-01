@@ -33,7 +33,7 @@ docker run \
   --name utakata \
   -p 127.0.0.1:8080:8080 \
   -v utakata_data:/data \
-  osh1nko/utakata:latest
+  osh1nko/utakata-proto:latest
 ```
 
 ## 起動
@@ -178,9 +178,11 @@ Linux や macOS では、ダウンロードしたファイルに `chmod +x utaka
 
 ### コンテナイメージを使う
 
-Release を手動で公開すると、**Publish container image** が Linux amd64・arm64 のイメージを GitHub Container Registry に配布します。イメージタグには、Release タグの先頭の `v` を除いたバージョンと、GitHub Actions の実行番号・短縮コミット SHA を含む `<version>-gh<run-number>.g<short-sha>` 形式の追加タグを使います。完全なコミット SHA はイメージの OCI ラベルで確認できます。
+Release を手動で公開すると、**Publish container image** が Linux amd64・arm64 のイメージを Docker Hub に配布します。配布に成功すると、対応アーキテクチャと取得コマンドがリリースノートに追記されます。イメージタグには、Release タグの先頭の `v` を除いたバージョンと、GitHub Actions の実行番号・短縮コミット SHA を含む `<version>-gh<run-number>.g<short-sha>` 形式の追加タグを使います。完全なコミット SHA はイメージの OCI ラベルで確認できます。
 
-初回は GitHub の **Packages** で公開範囲を設定し、ログインなしの取得を許可する場合は **Public** を選びます。
+サフィックスのない `vX.Y.Z` を通常のリリースとして公開すると、`v0.0.6` のような 0 系でも `latest` を更新します。サフィックス付きタグや GitHub でプレリリースに指定したリリースでは `latest` を更新しません。
+
+初回は Docker Hub に公開リポジトリ `osh1nko/utakata-proto` を用意します。GitHub Actions の変数 `DOCKERHUB_USERNAME` に Docker Hub のユーザー名を、シークレット `DOCKERHUB_TOKEN` に push 権限のあるアクセストークンを設定します。
 
 起動するには、配布済みのイメージタグを `<version>` に指定します。
 
@@ -188,7 +190,7 @@ Release を手動で公開すると、**Publish container image** が Linux amd6
 version='<version>'
 docker run -d --name utakata \
   -p 127.0.0.1:8080:8080 -v utakata_data:/data \
-  ghcr.io/oshinko/utakata:"$version"
+  osh1nko/utakata-proto:"$version"
 ```
 
 ## ライセンス
