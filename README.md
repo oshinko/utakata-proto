@@ -15,7 +15,7 @@ Utakata（泡沫）は、アカウント登録不要で、一時的なファイ�
 
 [環境に応じたバイナリ](https://github.com/oshinko/utakata-proto/releases/latest)を入手してください。
 
-Linux の場合、次の手順でサーバーが起動できます。
+Linux の場合、次の手順でサーバーを起動し、ブラウザーで `http://127.0.0.1:8080` を開きます。
 
 ```sh
 arch=amd64
