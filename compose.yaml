@@ -10,8 +10,8 @@ services:
       MAX_CONCURRENT_UPLOADS:
       UPLOAD_TIMEOUT:
       GC_GRACE_PERIOD:
-      UPLOAD_USERS_FILE:
-      UPLOAD_SESSION_TTL:
+      USERS_FILE:
+      SESSION_TTL:
       BASE_URL: "${BASE_URL:-}"
     volumes:
       - data:/data

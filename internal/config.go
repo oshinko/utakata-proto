@@ -22,8 +22,8 @@ type settings struct {
 	uploadTimeout, grace time.Duration
 	gcInterval           time.Duration
 	logLevel             slog.Level
-	uploadUsersFile      string
-	uploadSessionTTL     time.Duration
+	usersFile            string
+	sessionTTL           time.Duration
 }
 
 func readSettings() (settings, error) {
@@ -31,7 +31,7 @@ func readSettings() (settings, error) {
 		addr:            envDefault("LISTEN_ADDR", ":8080"),
 		dataDir:         envDefault("DATA_DIR", "data"),
 		appName:         strings.TrimSpace(os.Getenv("APP_NAME")),
-		uploadUsersFile: os.Getenv("UPLOAD_USERS_FILE"),
+		usersFile:       os.Getenv("USERS_FILE"),
 	}
 	if cfg.appName == "" {
 		cfg.appName = "Utakata"
@@ -77,7 +77,7 @@ func readSettings() (settings, error) {
 		{"GC_INTERVAL", "1h", &cfg.gcInterval},
 		{"UPLOAD_TIMEOUT", "15m", &cfg.uploadTimeout},
 		{"GC_GRACE_PERIOD", "2h", &cfg.grace},
-		{"UPLOAD_SESSION_TTL", "8h", &cfg.uploadSessionTTL},
+		{"SESSION_TTL", "8h", &cfg.sessionTTL},
 	} {
 		value, err := time.ParseDuration(envDefault(entry.key, entry.fallback))
 		if err != nil || value <= 0 {

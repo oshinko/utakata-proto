@@ -132,7 +132,7 @@ func (l *rateLimit) allow(limit int) bool {
 
 func (a *application) routes() http.Handler {
 	mux := http.NewServeMux()
-	if a.cfg.uploadUsersFile == "" {
+	if a.cfg.usersFile == "" {
 		mux.HandleFunc("GET /{$}", a.home)
 		mux.HandleFunc("POST /shares", a.upload)
 	} else {
@@ -200,7 +200,7 @@ func (a *application) home(w http.ResponseWriter, r *http.Request) {
 		MaxExpiry:     now.Add(a.cfg.maxTTL).Format(expiryInputLayout),
 		Now:           now.Format(expiryInputLayout),
 		MaxFile:       formatByteCount(a.cfg.maxFile),
-		CanLogout:     a.cfg.uploadUsersFile != "",
+		CanLogout:     a.cfg.usersFile != "",
 	})
 }
 

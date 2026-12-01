@@ -65,7 +65,7 @@ func uploadRequest(t *testing.T, filename, content, password string, expiry time
 }
 
 func TestAppNameOnHome(t *testing.T) {
-	t.Setenv("UPLOAD_USERS_FILE", "")
+	t.Setenv("USERS_FILE", "")
 	for _, test := range []struct {
 		name, configured, displayed string
 	}{

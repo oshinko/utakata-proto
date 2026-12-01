@@ -110,7 +110,7 @@ sudo systemctl enable --now utakata.service
 
 ### アップロードユーザーを設定する
 
-`utakata hash-password` を実行し、出力された `Password` をアップロードユーザーに渡します。`Hash` の値をアップロードユーザー ID と対応づけ、JSON ファイルに保存します。
+`utakata hash-password` を実行し、出力された `Password` をアップロードユーザーに渡します。`Hash` の値をアップロードユーザー ID と対応づけ、`users.json` に保存します。
 
 ```json
 {
@@ -118,7 +118,7 @@ sudo systemctl enable --now utakata.service
 }
 ```
 
-`UPLOAD_USERS_FILE` にこのファイルのパスを指定して起動します。未指定ならアップロードは従来どおり公開されます。任意のパスワードを登録する場合は、`utakata hash-password --stdin` に1行を渡します。15文字以上かつ256バイト以下の UTF-8 を受け取り、ハッシュだけを返します。
+`USERS_FILE` にファイルのパスを指定して起動します。未指定ならアップロードは従来どおり公開されます。任意のパスワードを登録する場合は、`utakata hash-password --stdin` に1行を渡します。15文字以上かつ256バイト以下の UTF-8 を受け取り、ハッシュだけを返します。
 
 アップロードユーザーを削除したり、パスワードを作り直したりする場合は、更新済みの設定ファイルに置き換えます。再起動は不要です。削除またはハッシュを変更したアップロードユーザーのセッションは、次のアクセスから使えなくなります。ファイルを読み取れないか解析できない間は、ログインとアップロードを拒否します。発行済みの共有 URL は引き続き使えます。
 
@@ -126,7 +126,7 @@ sudo systemctl enable --now utakata.service
 
 セッション Cookie の名前は、HTTPS では `__Host-utakata-session`、HTTP では `utakata-session` です。
 
-Compose では、アップロードユーザー設定ファイルの親ディレクトリを読み取り専用でマウントし、`UPLOAD_USERS_FILE` にコンテナ内のパスを指定します。コンテナの実行ユーザーが設定ファイルを読み取れるようにしてください。
+Compose では、アップロードユーザー設定ファイルの親ディレクトリを読み取り専用でマウントし、`USERS_FILE` にコンテナ内のパスを指定します。コンテナの実行ユーザーが設定ファイルを読み取れるようにしてください。
 
 ### 環境変数
 
@@ -146,13 +146,13 @@ Compose では、アップロードユーザー設定ファイルの親ディレ
 | `UPLOAD_TIMEOUT` | `15m` | Utakata がアップロードを受け付けてから、ファイルを受信・保存し、共有を作成するまでの制限時間。データを受信しても期限は延長されません。 |
 | `GC_GRACE_PERIOD` | `2h` | 未公開・削除途中のデータを回収するまでの猶予時間。 |
 | `GC_INTERVAL` | `1h` | 掃除の周期。 |
-| `UPLOAD_USERS_FILE` | 未指定 | アップロードユーザー ID とパスワードハッシュを記載した JSON ファイルのパス。指定するとアップロード認証が有効になります。 |
-| `UPLOAD_SESSION_TTL` | `8h` | ログインしてからアップロード用セッションが失効するまでの期間。 |
+| `USERS_FILE` | 未指定 | アップロードユーザー ID とパスワードハッシュを記載した JSON ファイルのパス。指定するとアップロード認証が有効になります。 |
+| `SESSION_TTL` | `8h` | ログインしてからセッションが失効するまでの期間。 |
 | `LOG_LEVEL` | `info` | ログレベル。`debug`、`info`、`warn`、`error` を指定できます。 |
 
 サイズはバイト単位の正の整数、時間は `15m` や `2h` のような正の期間で指定します。アップロードの HTTP リクエスト本文全体の上限は `MAX_FILE_SIZE` と `UPLOAD_REQUEST_OVERHEAD` の合計です。`DEFAULT_TTL` は `MAX_TTL` 以下にします。`GC_GRACE_PERIOD` は `UPLOAD_TIMEOUT` より長い値が必要です。
 
-起動例ではアップロードと掃除の既定値を使います。Compose では `APP_NAME`、`MAX_CONCURRENT_UPLOADS`、`UPLOAD_TIMEOUT`、`GC_GRACE_PERIOD`、`UPLOAD_USERS_FILE`、`UPLOAD_SESSION_TTL`、`BASE_URL` をホスト側で指定できます。ほかの設定を渡すには [compose.yaml](compose.yaml) の `environment` に追加します。
+起動例ではアップロードと掃除の既定値を使います。Compose では `APP_NAME`、`MAX_CONCURRENT_UPLOADS`、`UPLOAD_TIMEOUT`、`GC_GRACE_PERIOD`、`USERS_FILE`、`SESSION_TTL`、`BASE_URL` をホスト側で指定できます。ほかの設定を渡すには [compose.yaml](compose.yaml) の `environment` に追加します。
 
 ## GitHub Releases で配布する
 

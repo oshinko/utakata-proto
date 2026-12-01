@@ -59,8 +59,8 @@ func TestUploadPasswordCommand(t *testing.T) {
 
 func TestUploadAuthenticationLifecycle(t *testing.T) {
 	app := testApp(t)
-	app.cfg.uploadUsersFile = filepath.Join(t.TempDir(), "upload-users.json")
-	app.cfg.uploadSessionTTL = 8 * time.Hour
+	app.cfg.usersFile = filepath.Join(t.TempDir(), "users.json")
+	app.cfg.sessionTTL = 8 * time.Hour
 	handler := app.routes()
 	users := make(map[string]string)
 	const password = "test password with spaces"
@@ -75,7 +75,7 @@ func TestUploadAuthenticationLifecycle(t *testing.T) {
 		t.Helper()
 		data, err := json.Marshal(users)
 		if err == nil {
-			err = os.WriteFile(app.cfg.uploadUsersFile, data, 0600)
+			err = os.WriteFile(app.cfg.usersFile, data, 0600)
 		}
 		if err != nil {
 			t.Fatal(err)
@@ -163,12 +163,12 @@ func TestUploadAuthenticationLifecycle(t *testing.T) {
 	check(httptest.NewRequest(http.MethodGet, path, nil), nil, http.StatusOK)
 	check(httptest.NewRequest(http.MethodGet, path+"/download", nil), nil, http.StatusOK)
 
-	if err := os.Remove(app.cfg.uploadUsersFile); err != nil {
+	if err := os.Remove(app.cfg.usersFile); err != nil {
 		t.Fatal(err)
 	}
 	check(login("alice", password), nil, http.StatusServiceUnavailable)
 	check(newShare(), alice, http.StatusServiceUnavailable)
-	if err := os.WriteFile(app.cfg.uploadUsersFile, []byte("{"), 0600); err != nil {
+	if err := os.WriteFile(app.cfg.usersFile, []byte("{"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	check(login("alice", password), nil, http.StatusServiceUnavailable)
@@ -226,8 +226,8 @@ func TestUploadAuthenticationLifecycle(t *testing.T) {
 
 func TestUploadAuthenticationTransport(t *testing.T) {
 	app := testApp(t)
-	app.cfg.uploadUsersFile = filepath.Join(t.TempDir(), "upload-users.json")
-	app.cfg.uploadSessionTTL = time.Hour
+	app.cfg.usersFile = filepath.Join(t.TempDir(), "users.json")
+	app.cfg.sessionTTL = time.Hour
 	password, err := hashPassword("transport test password")
 	if err != nil {
 		t.Fatal(err)
@@ -236,7 +236,7 @@ func TestUploadAuthenticationTransport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(app.cfg.uploadUsersFile, data, 0600); err != nil {
+	if err := os.WriteFile(app.cfg.usersFile, data, 0600); err != nil {
 		t.Fatal(err)
 	}
 	handler := app.routes()

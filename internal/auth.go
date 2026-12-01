@@ -42,7 +42,7 @@ func (c uploadCredential) fingerprint() string {
 }
 
 func (a *application) readUploadUsers() (map[string]uploadCredential, error) {
-	data, err := os.ReadFile(a.cfg.uploadUsersFile)
+	data, err := os.ReadFile(a.cfg.usersFile)
 	if err != nil {
 		return nil, err
 	}
@@ -105,7 +105,7 @@ func (a *application) startSession(w http.ResponseWriter, r *http.Request, id, c
 		a.uploadAuthUnavailable(w)
 		return
 	}
-	expiresAt := time.Now().UTC().Add(a.cfg.uploadSessionTTL)
+	expiresAt := time.Now().UTC().Add(a.cfg.sessionTTL)
 	sessionToken, err := a.store.createSession(r.Context(), session{UserID: id, CredentialHash: credentialHash}, expiresAt)
 	if err != nil {
 		a.uploadAuthUnavailable(w)
