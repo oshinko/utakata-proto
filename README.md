@@ -38,7 +38,7 @@ docker run \
   osh1nko/utakata-proto:latest
 ```
 
-## 起動
+## 開発
 
 ### Docker Compose で起動する
 
@@ -155,42 +155,3 @@ Compose では、アップロードユーザー設定ファイルの親ディレ
 サイズはバイト単位の正の整数、時間は `15m` や `2h` のような正の期間で指定します。アップロードの HTTP リクエスト本文全体の上限は `MAX_FILE_SIZE` と `UPLOAD_REQUEST_OVERHEAD` の合計です。`DEFAULT_TTL` は `MAX_TTL` 以下にします。`GC_GRACE_PERIOD` は `UPLOAD_TIMEOUT` より長い値が必要です。
 
 起動例ではアップロードと掃除の既定値を使います。Compose では `APP_NAME`、`MAX_CONCURRENT_UPLOADS`、`UPLOAD_TIMEOUT`、`GC_GRACE_PERIOD`、`USERS_FILE`、`SESSION_TTL`、`BASE_URL` をホスト側で指定できます。ほかの設定を渡すには [compose.yaml](compose.yaml) の `environment` に追加します。
-
-## リリースと配布
-
-リリースタグには `vX.Y.Z` 形式を使います。プレリリースでは `vX.Y.Z-rc.1` のようなサフィックス付きの形式も使えます。先頭の `v` を除いたバージョンを `<version>` に指定し、配布するコミットにタグを付けて GitHub に push します。
-
-```sh
-version="<version>"
-git tag "v$version"
-git push origin "v$version"
-```
-
-GitHub Actions の **Release** が成功したら、GitHub の **Releases** で下書きを開きます。自動生成されたリリースノートと添付ファイル（実行ファイル、`LICENSE`、`SHA256SUMS`）を確認し、**Publish release** を押して公開します。配布用の `LICENSE` には Utakata と Go のライセンスを収録しています。
-
-| OS | アーキテクチャ | ファイル名 |
-| -- | --- | --- |
-| Linux | `amd64`、`arm64`、`386` | `utakata-linux-{arch}` |
-| Windows | `amd64`、`arm64`、`386` | `utakata-windows-{arch}.exe` |
-| macOS | `amd64`、`arm64` | `utakata-darwin-{arch}` |
-
-Linux や macOS では、ダウンロードしたファイルに `chmod +x utakata-linux-amd64` のように実行権限を付けて使います。
-
-実行ファイルに `--version` を付けると、ビルド時に埋め込まれたバージョンを表示します。配布バイナリとコンテナイメージでは Release タグの先頭の `v` を除いた値を表示し、バージョンを指定しないローカルビルドでは `dev` を表示します。
-
-### コンテナイメージの配布
-
-Release を手動で公開すると、**Publish container image** が Linux amd64・arm64 のイメージを Docker Hub に配布します。配布に成功すると、対応アーキテクチャと取得コマンドがリリースノートに追記されます。イメージタグには、Release タグの先頭の `v` を除いたバージョンと、GitHub Actions の実行番号・短縮コミット SHA を含む `<version>-gh<run-number>.g<short-sha>` 形式の追加タグを使います。完全なコミット SHA はイメージの OCI ラベルで確認できます。
-
-サフィックスのない `vX.Y.Z` を通常のリリースとして公開すると、`v0.0.6` のような 0 系でも `latest` を更新します。サフィックス付きタグや GitHub でプレリリースに指定したリリースでは `latest` を更新しません。
-
-初回は Docker Hub に公開リポジトリ `osh1nko/utakata-proto` を用意します。GitHub Actions の変数 `DOCKERHUB_USERNAME` に Docker Hub のユーザー名を、シークレット `DOCKERHUB_TOKEN` に push 権限のあるアクセストークンを設定します。
-
-起動するには、配布済みのイメージタグを `<version>` に指定します。
-
-```sh
-version="<version>"
-docker run -d --name utakata \
-  -p 127.0.0.1:8080:8080 -v utakata_data:/data \
-  "osh1nko/utakata-proto:$version"
-```
