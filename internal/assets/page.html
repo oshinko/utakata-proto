@@ -99,10 +99,10 @@
           <noscript><span class="hint">有効期限は UTC で指定してください。</span></noscript>
         </div>
         <div class="field">
-          <label for="password">削除パスワード（任意、4文字以上）</label>
+          <label for="password">削除パスワード（任意）</label>
           <input id="password" name="password" type="password" minlength="4" autocomplete="new-password">
         </div>
-        <button class="action" type="submit">共有 URL を作成</button>
+        <button class="action" type="submit">共有</button>
       </form>
       {{if .CanLogout}}
         <form class="remove" method="post" action="/logout">
